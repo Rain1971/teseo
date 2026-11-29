@@ -22,7 +22,7 @@ xdg-mime default teseo.desktop inode/directory
 # Hyprland: SUPER+E abre Teseo.
 CONF="$HOME/.config/hypr/hyprland.conf"
 if [ -f "$CONF" ] && grep -qE '^\$fileManager\s*=' "$CONF" && ! grep -qE '^\$fileManager\s*=\s*teseo' "$CONF"; then
-    cp -n "$CONF" "$CONF.antes-teseo"
+    [ -f "$CONF.antes-teseo" ] || cp "$CONF" "$CONF.antes-teseo"
     sed -i -E 's|^\$fileManager(\s*)=.*|$fileManager\1= teseo|' "$CONF"
     hyprctl reload >/dev/null 2>&1 || true
 fi

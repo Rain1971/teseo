@@ -15,15 +15,16 @@ fi
 install -m755 target/release/teseo "$BIN/teseo.nuevo"
 mv -f "$BIN/teseo.nuevo" "$BIN/teseo"
 
-install -m644 empaquetado/teseo.desktop "$HOME/.local/share/applications/teseo.desktop"
+# Ruta completa: Hyprland y los lanzadores no siempre tienen ~/.local/bin en el PATH.
+sed "s|^Exec=teseo|Exec=$BIN/teseo|" empaquetado/teseo.desktop > "$HOME/.local/share/applications/teseo.desktop"
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 xdg-mime default teseo.desktop inode/directory
 
 # Hyprland: SUPER+E abre Teseo.
 CONF="$HOME/.config/hypr/hyprland.conf"
-if [ -f "$CONF" ] && grep -qE '^\$fileManager\s*=' "$CONF" && ! grep -qE '^\$fileManager\s*=\s*teseo' "$CONF"; then
+if [ -f "$CONF" ] && grep -qE '^\$fileManager\s*=' "$CONF" && ! grep -qE '^\$fileManager\s*=\s*\S*/teseo\b' "$CONF"; then
     [ -f "$CONF.antes-teseo" ] || cp "$CONF" "$CONF.antes-teseo"
-    sed -i -E 's|^\$fileManager(\s*)=.*|$fileManager\1= teseo|' "$CONF"
+    sed -i -E "s|^\\\$fileManager(\\s*)=.*|\\\$fileManager\\1= $BIN/teseo|" "$CONF"
     hyprctl reload >/dev/null 2>&1 || true
 fi
 

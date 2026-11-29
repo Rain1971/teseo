@@ -2,7 +2,7 @@
 
 # Teseo
 
-**Navegador de archivos de cristal para Hyprland.** Doble panel para copiar y mover de un lado a otro, vista rápida con la barra espaciadora como en macOS, etiquetas de colores, servidores SFTP con usuario y contraseña, unidades de red con un par de clics, un escáner de red visual sobre nmap y un cliente MQTT para ver y controlar dispositivos.
+**Navegador de archivos de cristal para Hyprland.** Doble panel para copiar y mover de un lado a otro, vista rápida con la barra espaciadora como en macOS, etiquetas de colores, servidores SFTP con usuario y contraseña, unidades de red con un par de clics, un escáner de red visual sobre nmap, un cliente MQTT para ver y controlar dispositivos y un mapa animado del uso del disco.
 
 Está escrito en Rust con GTK 4. La ventana es translúcida y Hyprland la desenfoca, así que se ve como vidrio esmerilado, con la misma paleta que el resto del escritorio (Cristal, Pulso, Recorte…). No lleva botones de minimizar ni maximizar: en Hyprland no pintan nada.
 
@@ -99,6 +99,14 @@ Un nmap visual:
 - **Publicar** con QoS, retenido y JSON o texto, con las últimas publicaciones a mano.
 - Mensajes por segundo y botón de pausa; aguanta miles de temas sin que la ventana se resienta.
 
+### Uso del disco
+Qué ocupa espacio, a la vista:
+- Tarjetas para la carpeta personal, la carpeta del panel activo y cada disco montado (con su espacio libre y una barrita de uso), o **Elegir carpeta…** para cualquier otra. También desde el menú de una carpeta: **Analizar espacio**.
+- Mientras analiza, un pulso animado con el tamaño, los archivos y las carpetas que lleva y la ruta por la que va; se puede detener y quedarse con lo recorrido.
+- Al terminar, un **mapa de cuadros** de cristal: cada carpeta ocupa un área proporcional a su tamaño, con un segundo nivel dentro para intuir qué hay sin entrar. Al pasar el ratón, ficha con tamaño, porcentaje y archivos; un clic **entra con un zoom animado** y las migas (o `Retroceso`) vuelven atrás. Con el botón derecho: **Abrir en Teseo**, **Analizar desde aquí** y **Copiar ruta**.
+- Al lado, el resumen (total, archivos, carpetas y tiempo) y tres pestañas: **Carpetas** (con los archivos sueltos de la carpeta), **Grandes** (los archivos más grandes; un clic los muestra en su carpeta) y **Tipos**, con un gráfico de anillo por extensión.
+- No cruza a otros discos montados dentro, cuenta lo que ocupa de verdad en el disco y los enlaces duros una sola vez.
+
 ### Barra lateral
 Lugares, favoritos (`Ctrl+D`; clic derecho para quitarlos), dispositivos con su espacio libre, red, servidores, etiquetas y herramientas. Clic central abre el lugar en el otro panel; soltar archivos sobre un lugar los copia allí. Se oculta con `F9`.
 
@@ -176,6 +184,7 @@ xdg-mime default org.gnome.Nautilus.desktop inode/directory
 | `Ctrl+Mayús+S` | Nuevo servidor SFTP |
 | `Ctrl+Mayús+M` | Conectar unidad de red |
 | `Ctrl+Alt+1/2/3` | Archivos / escáner / MQTT |
+| `Ctrl+Alt+4` | Uso del disco |
 | `Alt+←` `Alt+→` `Alt+↑` `Retroceso` | Atrás, adelante, subir |
 | Botones laterales del ratón | Atrás y adelante |
 | `Ctrl+N` / `Ctrl+W` | Nueva ventana / cerrar |
@@ -226,6 +235,8 @@ Todos se escriben con permisos `0600`.
 | `red.rs` | Unidades de red con GVfs |
 | `config.rs` | Configuración y llavero |
 | `escaner.rs` | Escáner de red |
+| `espacio.rs` | Uso del disco: mapa de cuadros, listas y anillo de tipos |
+| `uso.rs` | Análisis del espacio: recorrido en paralelo, árbol de carpetas y reparto en cuadros |
 | `mqtt.rs`, `mqtt/` | Cliente MQTT: brokers, explorador, gráfica, panel y publicación |
 | `ui.rs` | Avisos, diálogos de cristal y ayudantes |
 | `estilo.css` | El cristal |

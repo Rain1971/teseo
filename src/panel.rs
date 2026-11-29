@@ -614,6 +614,20 @@ impl Panel {
         self.ir(Ubic::Local(p.as_ref().to_path_buf()));
     }
 
+    /// Muestra una ruta de este equipo aunque el panel esté en un servidor: una carpeta
+    /// se abre y un archivo queda seleccionado en la suya. Usa la ruta tal cual (sin
+    /// recortar espacios ni pasar por texto).
+    pub fn mostrar_local(&self, ruta: &Path) {
+        if ruta.is_dir() {
+            self.ir_local(ruta);
+        } else if let (Some(carpeta), Some(nombre)) = (ruta.parent(), ruta.file_name()) {
+            self.ir_local(carpeta);
+            self.seleccionar_al_cargar(vec![nombre.to_string_lossy().into_owned()]);
+        } else {
+            ui::aviso_error(&format!("No existe: {}", ruta.display()));
+        }
+    }
+
     pub fn atras(&self) {
         let Some(u) = self.atras.borrow_mut().pop() else { return };
         let vieja = self.ubic.replace(u);

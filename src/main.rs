@@ -6,6 +6,8 @@
 mod archivos;
 mod config;
 mod escaner;
+mod espacio;
+mod uso;
 mod etiquetas;
 mod known_hosts;
 mod mqtt;
@@ -62,6 +64,7 @@ fn cargar_css() {
     let mut css = std::fs::read_to_string(&propio).unwrap_or_else(|_| CSS.to_string());
     css.push_str(escaner::CSS);
     css.push_str(mqtt::CSS);
+    css.push_str(espacio::CSS);
     p.load_from_string(&css);
     gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     if let Some(s) = gtk::Settings::default() {
@@ -104,6 +107,7 @@ fn atajos(app: &gtk::Application) {
         ("win.modo-archivos", &["<Ctrl><Alt>1"]),
         ("win.modo-escaner", &["<Ctrl><Alt>2"]),
         ("win.modo-mqtt", &["<Ctrl><Alt>3"]),
+        ("win.modo-espacio", &["<Ctrl><Alt>4"]),
         ("win.servidor", &["<Ctrl><Shift>s"]),
         ("win.conectar-red", &["<Ctrl><Shift>m"]),
         ("win.nueva-ventana", &["<Ctrl>n"]),
@@ -120,6 +124,7 @@ struct Ventana {
     activo: Cell<usize>,
     paned: gtk::Paned,
     pila: gtk::Stack,
+    esp: gtk::Widget,
     lateral_rev: gtk::Revealer,
     lateral: gtk::Box,
     vr: Rc<vistarapida::VistaRapida>,
@@ -157,7 +162,7 @@ impl Ventana {
         paned.set_margin_end(10);
         paned.set_margin_bottom(10);
 
-        // Modos: archivos, escáner, MQTT.
+        // Modos: archivos, escáner, MQTT y uso del disco.
         let pila = gtk::Stack::new();
         pila.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
         pila.set_transition_duration(280);
@@ -170,6 +175,10 @@ impl Ventana {
         mq.set_margin_end(10);
         mq.set_margin_bottom(10);
         pila.add_named(&mq, Some("mqtt"));
+        let esp = espacio::vista();
+        esp.set_margin_end(10);
+        esp.set_margin_bottom(10);
+        pila.add_named(&esp, Some("espacio"));
         pila.set_hexpand(true);
 
         // Barra lateral.
@@ -208,7 +217,7 @@ impl Ventana {
         let modos_caja = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         modos_caja.add_css_class("migas");
         modos_caja.set_margin_start(6);
-        for (n, g, t) in [("archivos", "\u{f07b}", "Archivos"), ("escaner", "\u{f012}", "Escáner de red"), ("mqtt", "\u{f1eb}", "MQTT")] {
+        for (n, g, t) in [("archivos", "\u{f07b}", "Archivos"), ("escaner", "\u{f012}", "Escáner de red"), ("mqtt", "\u{f1eb}", "MQTT"), ("espacio", "\u{f200}", "Uso del disco")] {
             let b = gtk::Button::new();
             b.add_css_class("boton");
             let f = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -265,6 +274,7 @@ impl Ventana {
             activo: Cell::new(0),
             paned,
             pila,
+            esp: esp.clone(),
             lateral_rev,
             lateral,
             vr,
@@ -286,6 +296,21 @@ impl Ventana {
         }
         v.marcar_ocultos();
         v.poner_modo("archivos");
+        // Uso del disco: abre rutas en el panel activo y sabe cuál es su carpeta.
+        let (w1, w2) = (v.yo.clone(), v.yo.clone());
+        espacio::conectar(
+            &esp,
+            move |ruta| {
+                if let Some(v) = w1.upgrade() {
+                    v.poner_modo("archivos");
+                    v.panel().mostrar_local(&ruta);
+                }
+            },
+            move || match w2.upgrade()?.panel().ubic() {
+                Ubic::Local(p) => Some(p),
+                _ => None,
+            },
+        );
 
         let w = v.yo.clone();
         b_lateral.connect_clicked(move |_| {
@@ -306,6 +331,7 @@ impl Ventana {
             if let Some(v) = w.upgrade() {
                 v.guardar_estado();
                 v.vr.cerrar();
+                espacio::cerrar(&v.esp);
                 let win = v.win.clone();
                 glib::idle_add_local_once(move || unsafe {
                     let _ = win.steal_data::<Rc<Ventana>>("ventana");
@@ -348,6 +374,8 @@ impl Ventana {
 
     /// TESEO_PRUEBA="partir;ir:/ruta;sel:nombre;vista-rapida;…": ejecuta
     /// pasos cada 900 ms al arrancar (para comprobar la interfaz sin ratón).
+    /// `espacio:/ruta` analiza esa ruta en el uso del disco y `espacio-<orden>`
+    /// pasa la orden a esa vista (ver `espacio::prueba`).
     fn guion_de_prueba(&self) {
         let Ok(guion) = std::env::var("TESEO_PRUEBA") else { return };
         let pasos: Vec<String> = guion.split(';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
@@ -375,6 +403,11 @@ impl Ventana {
                 let (broker, pagina) = r.rsplit_once(':').unwrap_or((r, "explorador"));
                 v.poner_modo("mqtt");
                 mqtt::prueba_automatica(broker, pagina);
+            } else if let Some(r) = p.strip_prefix("espacio:") {
+                v.poner_modo("espacio");
+                espacio::analizar(&v.esp, PathBuf::from(r));
+            } else if let Some(o) = p.strip_prefix("espacio-") {
+                espacio::prueba(&v.esp, o);
             } else if p == "siguiente" {
                 v.vr.mover(v.panel(), 1, false);
             } else {
@@ -718,6 +751,9 @@ impl Ventana {
         let b = self.boton_lateral("\u{f1eb}", "#f9e2af", "MQTT", "Ver y controlar");
         b.set_action_name(Some("win.modo-mqtt"));
         l.append(&b);
+        let b = self.boton_lateral("\u{f200}", "#cba6f7", "Uso del disco", "Qué ocupa espacio");
+        b.set_action_name(Some("win.modo-espacio"));
+        l.append(&b);
         self.marcar_lugar();
     }
 
@@ -1026,6 +1062,30 @@ impl Ventana {
         self.accion("modo-archivos", |v| v.poner_modo("archivos"));
         self.accion("modo-escaner", |v| v.poner_modo("escaner"));
         self.accion("modo-mqtt", |v| v.poner_modo("mqtt"));
+        self.accion("modo-espacio", |v| v.poner_modo("espacio"));
+        // Analizar el espacio de la carpeta seleccionada (o de la actual).
+        self.accion("analizar-espacio", |v| {
+            let p = v.panel();
+            if matches!(p.sitio(), Sitio::Remoto(_)) {
+                ui::aviso_error("El uso del disco solo analiza carpetas de este equipo");
+                return;
+            }
+            let sel = p.seleccionadas();
+            let ruta = match sel.as_slice() {
+                [e] if e.dir && !e.remota => Some(PathBuf::from(&e.ruta)),
+                _ => match p.ubic() {
+                    Ubic::Local(r) => Some(r),
+                    _ => None,
+                },
+            };
+            match ruta {
+                Some(r) => {
+                    v.poner_modo("espacio");
+                    espacio::analizar(&v.esp, r);
+                }
+                None => ui::aviso_error("Elige una carpeta para analizar su espacio"),
+            }
+        });
         self.accion("servidor", |v| {
             v.poner_modo("archivos");
             if !v.dividido.get() {
@@ -1505,6 +1565,8 @@ impl Ventana {
             ("Conectar unidad de red…", "Ctrl+Mayús+M", "conectar-red"),
             ("Escáner de red", "Ctrl+Alt+2", "modo-escaner"),
             ("MQTT", "Ctrl+Alt+3", "modo-mqtt"),
+            ("Uso del disco", "Ctrl+Alt+4", "modo-espacio"),
+            ("Analizar el espacio de esta carpeta", "", "analizar-espacio"),
             ("Archivos", "Ctrl+Alt+1", "modo-archivos"),
             ("Barra lateral", "F9", "lateral"),
             ("Nueva ventana", "Ctrl+N", "nueva-ventana"),
@@ -1779,6 +1841,9 @@ impl Anfitrion for Ventana {
             let s1 = sec(&[("Abrir", "win.abrir"), ("Vista rápida", "win.vista-rapida")]);
             if sel.len() == 1 && sel[0].dir {
                 s1.append(Some("Abrir en el otro panel"), Some("win.abrir-otro"));
+                if !remoto_ {
+                    s1.append(Some("Analizar espacio"), Some("win.analizar-espacio"));
+                }
             }
             if !remoto_ && !sel[0].dir {
                 let ct = gio::content_type_from_mime_type(&sel[0].tipo()).unwrap_or_else(|| sel[0].tipo().into());
@@ -1829,6 +1894,9 @@ impl Anfitrion for Ventana {
             if !remoto_ {
                 s.push(("Etiquetas de la carpeta…", "win.etiquetas"));
                 s.push(("Añadir a favoritos", "win.favorito"));
+                if matches!(p.ubic(), Ubic::Local(_)) {
+                    s.push(("Analizar espacio", "win.analizar-espacio"));
+                }
             }
             menu.append_section(None, &sec(&s));
             menu.append_section(None, &sec(&[("Seleccionar todo", "win.todo"), ("Mostrar ocultos", "win.ocultos"), ("Recargar", "win.recargar")]));

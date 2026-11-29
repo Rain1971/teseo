@@ -14,6 +14,9 @@ rm -rf "$RAIZ"
 install -Dm755 target/release/teseo            "$RAIZ/usr/bin/teseo"
 install -Dm644 empaquetado/teseo.desktop        "$RAIZ/usr/share/applications/teseo.desktop"
 install -Dm644 empaquetado/es.teseo.Teseo.svg "$RAIZ/usr/share/icons/hicolor/scalable/apps/es.teseo.Teseo.svg"
+install -Dm644 empaquetado/fuentes/MesloLGS-NF-Regular.ttf "$RAIZ/usr/share/fonts/truetype/teseo/MesloLGS-NF-Regular.ttf"
+install -Dm644 empaquetado/fuentes/LEEME.md "$RAIZ/usr/share/doc/teseo/fuentes/LEEME.md"
+install -Dm644 -t "$RAIZ/usr/share/doc/teseo/fuentes/" empaquetado/fuentes/LICENCIA-*
 install -Dm644 LICENSE                          "$RAIZ/usr/share/doc/teseo/copyright"
 install -Dm644 README.md                        "$RAIZ/usr/share/doc/teseo/README.md"
 
@@ -33,9 +36,9 @@ Architecture: $ARCH
 Maintainer: Rafael Salas <61752351+Rain1971@users.noreply.github.com>
 Installed-Size: $TAM
 Depends: $DEPENDS
-Recommends: gvfs-backends, gvfs-fuse, nmap, poppler-utils, 7zip | p7zip-full, papirus-icon-theme
+Recommends: fonts-jetbrains-mono, gvfs-backends, gvfs-fuse, nmap, poppler-utils, 7zip | p7zip-full, papirus-icon-theme
 Homepage: https://github.com/Rain1971/teseo
-Description: navegador de archivos de cristal para Hyprland
+Description: navegador de archivos de cristal para Hyprland, GNOME y KDE
  Doble panel con copia y movimiento, vista rápida con la barra
  espaciadora, etiquetas de colores, servidores SFTP, montaje de
  unidades de red, escáner de red visual y explorador MQTT.
@@ -46,6 +49,7 @@ cat > "$RAIZ/DEBIAN/postinst" <<'EOF'
 set -e
 command -v update-desktop-database >/dev/null && update-desktop-database -q /usr/share/applications || true
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
+command -v fc-cache >/dev/null && fc-cache -f /usr/share/fonts/truetype/teseo || true
 EOF
 cp "$RAIZ/DEBIAN/postinst" "$RAIZ/DEBIAN/postrm"
 chmod 755 "$RAIZ/DEBIAN/postinst" "$RAIZ/DEBIAN/postrm"

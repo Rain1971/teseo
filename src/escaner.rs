@@ -3568,9 +3568,12 @@ impl Vista {
             let destino = e.ip.clone();
             let w = Rc::downgrade(self);
             b.connect_clicked(move |_| {
-                let ok = lanzar_programa("kitty", &["ssh", &destino]);
+                let t = crate::archivos::abrir_terminal(None, &["ssh", &destino]);
                 if let Some(v) = w.upgrade() {
-                    v.aviso(if ok { "Abriendo kitty con ssh…" } else { "No se pudo lanzar kitty" });
+                    v.aviso(&match t {
+                        Some(t) => format!("Abriendo {t} con ssh…"),
+                        None => "No hay ningún terminal instalado".to_string(),
+                    });
                 }
             });
             acc.insert(&b, -1);

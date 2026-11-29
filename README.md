@@ -2,9 +2,9 @@
 
 # Teseo
 
-**Navegador de archivos de cristal para Hyprland.** Doble panel para copiar y mover de un lado a otro, vista rápida con la barra espaciadora como en macOS, etiquetas de colores, servidores SFTP con usuario y contraseña, unidades de red con un par de clics, un escáner de red visual sobre nmap, un cliente MQTT para ver y controlar dispositivos y un mapa animado del uso del disco.
+**Navegador de archivos de cristal para Hyprland** (y también GNOME, KDE y otros escritorios). Doble panel para copiar y mover de un lado a otro, vista rápida con la barra espaciadora como en macOS, etiquetas de colores, servidores SFTP con usuario y contraseña, unidades de red con un par de clics, un escáner de red visual sobre nmap, un cliente MQTT para ver y controlar dispositivos y un mapa animado del uso del disco.
 
-Está escrito en Rust con GTK 4. La ventana es translúcida y Hyprland la desenfoca, así que se ve como vidrio esmerilado, con la misma paleta que el resto del escritorio (Cristal, Pulso, Recorte…). No lleva botones de minimizar ni maximizar: en Hyprland no pintan nada.
+Está escrito en Rust con GTK 4. En Hyprland la ventana es translúcida y el compositor la desenfoca, así que se ve como vidrio esmerilado, con la misma paleta que el resto del escritorio (Cristal, Pulso, Recorte…), y no lleva botones de minimizar ni maximizar: ahí no pintan nada. En GNOME, KDE y otros escritorios funciona igual, con un fondo casi opaco y los botones de la ventana (véase [Otros escritorios](#otros-escritorios-gnome-kde)).
 
 ![Vista rápida de código](docs/capturas/vista-rapida.png)
 ![Pantalla partida en rejilla](docs/capturas/pantalla-partida.png)
@@ -42,7 +42,7 @@ Está escrito en Rust con GTK 4. La ventana es translúcida y Hyprland la desenf
 - **Renombrar** (`F2`) con el nombre seleccionado sin la extensión, y **renombrado por lotes** cuando hay varios elementos: buscar y cambiar, plantilla con `{nombre}` y `{n}`, y vista previa.
 - **Papelera** (`Supr`) y borrado definitivo (`Mayús+Supr`, con confirmación).
 - **Comprimir** en ZIP, TAR.GZ o 7Z y **extraer aquí**.
-- **Abrir con** cualquier aplicación registrada para ese tipo, terminal en la carpeta (`F4`, en `kitty`; en un servidor abre `ssh` ya en esa carpeta), copiar la ruta, hacer ejecutable.
+- **Abrir con** cualquier aplicación registrada para ese tipo, terminal en la carpeta (`F4`; en un servidor abre `ssh` ya en esa carpeta), copiar la ruta, hacer ejecutable.
 - **Paleta de órdenes** (`Ctrl+K`): escribe lo que quieres hacer, una ruta, un favorito o un servidor.
 - Se refresca solo cuando cambia la carpeta y recuerda los paneles, la vista y los favoritos.
 
@@ -114,11 +114,21 @@ Lugares, favoritos (`Ctrl+D`; clic derecho para quitarlos), dispositivos con su 
 
 ## Requisitos
 
-- Hyprland (o cualquier compositor Wayland; el desenfoque lo pone el compositor).
+- Hyprland, GNOME, KDE u otro escritorio con Wayland o X11.
 - GTK 4.16 o posterior, GVfs (`gvfs-backends`, `gvfs-fuse`) para las unidades de red.
-- Fuentes JetBrains Mono y MesloLGS NF; tema de iconos Papirus-Dark.
-- Opcionales: `nmap` (escáner completo), `7z` (comprimir, extraer y documentos de Office), `pdftoppm`/`pdfinfo` de poppler-utils (PDF), `kitty` (terminal), GNOME Keyring (contraseñas).
+- Fuente JetBrains Mono (`fonts-jetbrains-mono`). La de los iconos, MesloLGS NF, viene incluida: el .deb la instala siempre e `instalar.sh` solo si falta. Tema de iconos recomendado: Papirus-Dark.
+- Opcionales: `nmap` (escáner completo), `7z` (comprimir, extraer y documentos de Office), `pdftoppm`/`pdfinfo` de poppler-utils (PDF), un terminal (kitty, Ptyxis, GNOME Terminal, Konsole…), GNOME Keyring (contraseñas).
 - Rust estable (edición 2024) para compilar.
+
+### Otros escritorios (GNOME, KDE…)
+
+El efecto cristal necesita que el compositor desenfoque lo que hay detrás de la ventana, como hace Hyprland. Teseo lo detecta al arrancar:
+
+- **En Hyprland**: ventana translúcida y desenfocada, sin botones de minimizar ni maximizar.
+- **En los demás** (GNOME, KDE, Xfce…): el mismo diseño con un fondo casi opaco, para que se lea bien sobre cualquier cosa, y los botones de **minimizar**, **maximizar** y cerrar. Doble clic en la cabecera también maximiza.
+- `TESEO_CRISTAL=1 teseo` fuerza el cristal (por ejemplo, en otro compositor que desenfoque) y `TESEO_CRISTAL=0 teseo` el fondo opaco. Los botones de la ventana dependen solo de si es Hyprland.
+- **Abrir terminal** (`F4`) y el SSH del escáner usan el terminal de la variable `TERMINAL` o, si no, el primero que encuentran: kitty, Ptyxis, GNOME Terminal, Consola, Konsole, Xfce Terminal, Alacritty, WezTerm o foot.
+- Para que GNOME abra las carpetas con Teseo: `xdg-mime default teseo.desktop inode/directory`.
 
 ---
 
@@ -129,7 +139,7 @@ Lugares, favoritos (`Ctrl+D`; clic derecho para quitarlos), dispositivos con su 
 Descarga `teseo_<versión>_amd64.deb` de la página de [Releases](https://github.com/Rain1971/teseo/releases) e instálalo:
 
 ```bash
-sudo apt install ./teseo_0.2.1_amd64.deb
+sudo apt install ./teseo_0.2.2_amd64.deb
 ```
 
 Instala `/usr/bin/teseo` y su entrada de escritorio. Para que sea el navegador predeterminado de carpetas y se abra con `SUPER+E`:

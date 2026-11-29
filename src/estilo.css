@@ -35,6 +35,8 @@ window.teseo, window.teseo-dialogo {
   border-radius: 12px;
 }
 window.teseo-dialogo { background-color: rgba(24, 21, 36, 0.82); }
+/* Sin desenfoque del compositor (GNOME, KDE…): el cristal no se lee bien, fondo casi opaco. */
+window.teseo.opaco { background-color: rgba(26, 24, 38, 0.97); }
 .nf { font-family: "MesloLGS NF", "JetBrains Mono"; }
 
 /* ── Vidrio ── */

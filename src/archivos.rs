@@ -396,16 +396,111 @@ pub fn abrir(ruta: &str) {
 }
 
 /// Lanza un programa sin esperar.
-pub fn lanzar(prog: &str, args: &[&str], dir: Option<&Path>) {
-    let mut c = std::process::Command::new(prog);
-    c.args(args);
-    if let Some(d) = dir {
-        c.current_dir(d);
+/// Terminales que se prueban, por orden: kitty (el de Hyprland) y los de GNOME, KDE, Xfce…
+const TERMINALES: &[&str] = &["kitty", "ptyxis", "gnome-terminal", "kgx", "konsole", "xfce4-terminal", "alacritty", "wezterm", "foot", "x-terminal-emulator"];
+
+/// Argumentos para abrir el terminal `t` en `dir` y, si se da, ejecutar `orden` en él.
+fn args_terminal(t: &str, dir: Option<&Path>, orden: &[&str]) -> Vec<String> {
+    let d = dir.map(|d| d.to_string_lossy().into_owned());
+    let mut a: Vec<String> = Vec::new();
+    let o = || orden.iter().map(|s| s.to_string());
+    match t {
+        "kitty" => {
+            if let Some(d) = d {
+                a.extend(["--directory".into(), d]);
+            }
+            a.extend(o());
+        }
+        "ptyxis" | "gnome-terminal" | "kgx" => {
+            if t == "ptyxis" {
+                a.push("--new-window".into());
+            }
+            if let Some(d) = d {
+                a.push(format!("--working-directory={d}"));
+            }
+            if !orden.is_empty() {
+                a.push("--".into());
+                a.extend(o());
+            }
+        }
+        "konsole" => {
+            if let Some(d) = d {
+                a.extend(["--workdir".into(), d]);
+            }
+            if !orden.is_empty() {
+                a.push("-e".into());
+                a.extend(o());
+            }
+        }
+        "xfce4-terminal" => {
+            if let Some(d) = d {
+                a.push(format!("--working-directory={d}"));
+            }
+            if !orden.is_empty() {
+                a.push("-x".into());
+                a.extend(o());
+            }
+        }
+        "alacritty" => {
+            if let Some(d) = d {
+                a.extend(["--working-directory".into(), d]);
+            }
+            if !orden.is_empty() {
+                a.push("-e".into());
+                a.extend(o());
+            }
+        }
+        "wezterm" => {
+            a.push("start".into());
+            if let Some(d) = d {
+                a.extend(["--cwd".into(), d]);
+            }
+            if !orden.is_empty() {
+                a.push("--".into());
+                a.extend(o());
+            }
+        }
+        "foot" => {
+            if let Some(d) = d {
+                a.extend(["-D".into(), d]);
+            }
+            a.extend(o());
+        }
+        // x-terminal-emulator, $TERMINAL u otro: la carpeta va como directorio de trabajo.
+        _ => {
+            if !orden.is_empty() {
+                a.push("-e".into());
+                a.extend(o());
+            }
+        }
     }
-    c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    if let Err(e) = c.spawn() {
-        crate::ui::aviso_error(&format!("No se pudo lanzar {prog}: {e}"));
+    a
+}
+
+/// Abre un terminal en `dir` (y ejecuta `orden` si no está vacía) con el primero que haya:
+/// `$TERMINAL`, kitty o el del escritorio. Devuelve su nombre, o `None` si no hay ninguno.
+pub fn abrir_terminal(dir: Option<&Path>, orden: &[&str]) -> Option<String> {
+    let propio = std::env::var("TERMINAL").ok().filter(|t| !t.trim().is_empty());
+    let candidatos = propio.iter().map(String::as_str).chain(TERMINALES.iter().copied());
+    for t in candidatos {
+        if !existe_programa(t) {
+            continue;
+        }
+        let nombre = Path::new(t).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| t.to_string());
+        let mut c = std::process::Command::new(t);
+        c.args(args_terminal(&nombre, dir, orden));
+        if let Some(d) = dir {
+            c.current_dir(d);
+        }
+        c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        if let Ok(mut h) = c.spawn() {
+            std::thread::spawn(move || {
+                let _ = h.wait();
+            });
+            return Some(nombre);
+        }
     }
+    None
 }
 
 pub fn existe_programa(p: &str) -> bool {
@@ -415,6 +510,19 @@ pub fn existe_programa(p: &str) -> bool {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn argumentos_de_terminal() {
+        let d = Path::new("/tmp/una carpeta");
+        assert_eq!(args_terminal("kitty", Some(d), &[]), ["--directory", "/tmp/una carpeta"]);
+        assert_eq!(args_terminal("kitty", None, &["ssh", "h"]), ["ssh", "h"]);
+        assert_eq!(args_terminal("gnome-terminal", Some(d), &["ssh", "h"]), ["--working-directory=/tmp/una carpeta", "--", "ssh", "h"]);
+        assert_eq!(args_terminal("ptyxis", Some(d), &[]), ["--new-window", "--working-directory=/tmp/una carpeta"]);
+        assert_eq!(args_terminal("konsole", None, &["ssh", "h"]), ["-e", "ssh", "h"]);
+        assert_eq!(args_terminal("wezterm", Some(d), &[]), ["start", "--cwd", "/tmp/una carpeta"]);
+        assert_eq!(args_terminal("x-terminal-emulator", Some(d), &["ssh", "h"]), ["-e", "ssh", "h"]);
+        assert!(args_terminal("x-terminal-emulator", Some(d), &[]).is_empty());
+    }
 
     #[test]
     fn orden_natural() {

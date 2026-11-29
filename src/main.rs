@@ -1,4 +1,4 @@
-//! Teseo · navegador de archivos de cristal para Hyprland.
+//! Teseo · navegador de archivos de cristal para Hyprland, GNOME, KDE y otros escritorios.
 //!
 //! Doble panel para copiar y mover, vista rápida con Espacio, etiquetas
 //! de colores, servidores SFTP, unidades de red, escáner de red y MQTT.
@@ -138,12 +138,28 @@ struct Ventana {
     animando: Cell<u32>,
 }
 
+/// ¿Desenfoca el compositor lo que hay detrás de la ventana? Solo entonces se usa el
+/// cristal translúcido; en los demás escritorios (GNOME, KDE…) el fondo es casi opaco
+/// para que se lea bien. `TESEO_CRISTAL=1` o `=0` lo fuerza.
+fn hay_cristal() -> bool {
+    match std::env::var("TESEO_CRISTAL").ok().as_deref() {
+        Some("1") => true,
+        Some("0") => false,
+        _ => std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some(),
+    }
+}
+
 impl Ventana {
     fn nueva(app: &gtk::Application, inicio: Option<PathBuf>) -> Rc<Ventana> {
         let estado = config::cargar_estado();
         let win = gtk::ApplicationWindow::builder().application(app).title("Teseo").default_width(1320).default_height(820).build();
         win.add_css_class("teseo");
         win.set_icon_name(Some(ID));
+        if !hay_cristal() {
+            win.add_css_class("opaco");
+        }
+        // Minimizar y maximizar no pintan nada en Hyprland; en los demás escritorios, sí.
+        let botones_ventana = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none();
 
         // Paneles.
         let casa = archivos::casa();
@@ -205,7 +221,8 @@ impl Ventana {
         cuerpo.append(&lateral_rev);
         cuerpo.append(&pila);
 
-        // Cabecera propia: sin minimizar ni maximizar (no pintan nada en Hyprland).
+        // Cabecera propia. En Hyprland, sin minimizar ni maximizar (no pintan nada); en
+        // los demás escritorios sí se muestran.
         let cab = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         cab.add_css_class("cabecera");
         let marca = ui::etiqueta("", "marca");
@@ -242,9 +259,41 @@ impl Ventana {
         btn_partir.set_action_name(Some("win.partir"));
         let b_cerrar = ui::boton("\u{f00d}", "Cerrar (Ctrl+W)");
         b_cerrar.set_action_name(Some("win.cerrar"));
-        for b in [&b_paleta, &b_carpeta, &btn_ocultos, &btn_partir, &b_cerrar] {
+        for b in [&b_paleta, &b_carpeta, &btn_ocultos, &btn_partir] {
             cab.append(b);
         }
+        if botones_ventana {
+            let b_min = ui::boton("\u{f2d1}", "Minimizar");
+            let w = win.downgrade();
+            b_min.connect_clicked(move |_| {
+                if let Some(w) = w.upgrade() {
+                    w.minimize();
+                }
+            });
+            let b_max = ui::boton(if win.is_maximized() { "\u{f2d2}" } else { "\u{f2d0}" }, "Maximizar");
+            let w = win.downgrade();
+            b_max.connect_clicked(move |_| {
+                if let Some(w) = w.upgrade() {
+                    if w.is_maximized() {
+                        w.unmaximize();
+                    } else {
+                        w.maximize();
+                    }
+                }
+            });
+            let bm = b_max.downgrade();
+            win.connect_maximized_notify(move |w| {
+                let Some(b) = bm.upgrade() else { return };
+                let max = w.is_maximized();
+                b.set_child(Some(&ui::nf(if max { "\u{f2d2}" } else { "\u{f2d0}" })));
+                b.set_tooltip_text(Some(if max { "Restaurar" } else { "Maximizar" }));
+            });
+            b_min.add_css_class("ventana");
+            b_max.add_css_class("ventana");
+            cab.append(&b_min);
+            cab.append(&b_max);
+        }
+        cab.append(&b_cerrar);
         let asa = gtk::WindowHandle::new();
         asa.set_child(Some(&cab));
         win.set_titlebar(Some(&asa));
@@ -408,6 +457,8 @@ impl Ventana {
                 espacio::analizar(&v.esp, PathBuf::from(r));
             } else if let Some(o) = p.strip_prefix("espacio-") {
                 espacio::prueba(&v.esp, o);
+            } else if let Some(ruta) = p.strip_prefix("captura:") {
+                v.capturar(ruta);
             } else if p == "siguiente" {
                 v.vr.mover(v.panel(), 1, false);
             } else {
@@ -415,6 +466,20 @@ impl Ventana {
             }
             glib::ControlFlow::Continue
         });
+    }
+
+    /// Guarda en `ruta` (PNG) la ventana tal como la pinta GTK: para las pruebas en
+    /// escritorios que no dejan hacer capturas desde fuera.
+    fn capturar(&self, ruta: &str) {
+        let (an, al) = (self.win.width(), self.win.height());
+        let pintable = gtk::WidgetPaintable::new(Some(&self.win));
+        let foto = gtk::Snapshot::new();
+        gtk::gdk::prelude::PaintableExt::snapshot(&pintable, &foto, an as f64, al as f64);
+        let (Some(nodo), Some(r)) = (foto.to_node(), self.win.native().and_then(|n| n.renderer())) else { return };
+        let textura = r.render_texture(&nodo, Some(&gtk::graphene::Rect::new(0.0, 0.0, an as f32, al as f32)));
+        if let Err(e) = textura.save_to_png(ruta) {
+            eprintln!("captura: {e}");
+        }
     }
 
     fn panel(&self) -> &Rc<Panel> {
@@ -1023,12 +1088,16 @@ impl Ventana {
                     let destino = format!("{}@{}", c.srv.usuario, c.srv.host);
                     let cmd = format!("cd '{}' && exec $SHELL -l", r.replace('\'', "'\\''"));
                     let puerto = c.srv.puerto.to_string();
-                    archivos::lanzar("kitty", &["ssh", "-t", "-p", &puerto, &destino, &cmd], None);
+                    if archivos::abrir_terminal(None, &["ssh", "-t", "-p", &puerto, &destino, &cmd]).is_none() {
+                        ui::aviso_error("No hay ningún terminal instalado");
+                    }
                     return;
                 }
                 Ubic::Etiqueta(_) => archivos::casa(),
             };
-            archivos::lanzar("kitty", &["--directory", &d.to_string_lossy()], Some(&d));
+            if archivos::abrir_terminal(Some(&d), &[]).is_none() {
+                ui::aviso_error("No hay ningún terminal instalado");
+            }
         });
         self.accion_archivos("atras", |v| v.panel().atras());
         self.accion_archivos("adelante", |v| v.panel().adelante());

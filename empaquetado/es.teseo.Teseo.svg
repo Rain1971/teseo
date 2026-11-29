@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Icono de Teseo: carpeta de cristal con un laberinto circular de estilo cretense en la cara
+     frontal y el hilo de Ariadna, en melocotón, que entra por abajo a la izquierda, rodea los
+     anillos y llega hasta el ovillo del centro.
+     Copyright (c) 2026 Rafael Salas. Licencia MIT. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="relleno" x1="16" y1="37" x2="112" y2="113" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#89b4fa"/>
+      <stop offset="0.55" stop-color="#b4befe"/>
+      <stop offset="1" stop-color="#cba6f7"/>
+    </linearGradient>
+    <linearGradient id="trasera" x1="18" y1="16" x2="110" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#89b4fa"/>
+      <stop offset="1" stop-color="#cba6f7"/>
+    </linearGradient>
+    <linearGradient id="brillo" x1="64" y1="37" x2="64" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="brilloTrasera" x1="64" y1="16" x2="64" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="borde" x1="64" y1="16" x2="64" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.25"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="64" cy="70" r="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#cba6f7" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#cba6f7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="placa" x1="30.5" y1="42.0" x2="97.5" y2="109.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.98"/>
+      <stop offset="1" stop-color="#b4befe" stop-opacity="0.35"/>
+    </linearGradient>
+    <radialGradient id="ovillo" cx="62" cy="73.5" r="11.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f9e2af"/>
+      <stop offset="0.5" stop-color="#fab387"/>
+      <stop offset="1" stop-color="#f38ba8"/>
+    </radialGradient>
+    <radialGradient id="calor" cx="64" cy="75.5" r="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f9e2af" stop-opacity="0.55"/>
+      <stop offset="0.6" stop-color="#fab387" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#fab387" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- Resplandor de fondo -->
+  <circle cx="64" cy="70" r="62" fill="url(#halo)"/>
+  <!-- Parte trasera de la carpeta con pestaña -->
+  <path d="M18 26 Q18 17 27 17 L39 17 Q44 17 47 21 L51 26 L101 26 Q110 26 110 35 L110 56 L18 56 Z" fill="url(#trasera)" fill-opacity="0.8"/>
+  <path d="M18 26 Q18 17 27 17 L39 17 Q44 17 47 21 L51 26 L101 26 Q110 26 110 35 L110 56 L18 56 Z" fill="url(#brilloTrasera)"/>
+  <path d="M18 26 Q18 17 27 17 L39 17 Q44 17 47 21 L51 26 L101 26 Q110 26 110 35 L110 56 L18 56 Z" fill="none" stroke="url(#borde)" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Cara frontal -->
+  <path d="M16 46 Q16 37 25 37 L103 37 Q112 37 112 46 L112 104 Q112 113 103 113 L25 113 Q16 113 16 104 Z" fill="url(#relleno)" fill-opacity="0.9"/>
+  <path d="M16 46 Q16 37 25 37 L103 37 Q112 37 112 46 L112 66 C86 73 42 73 16 66 Z" fill="url(#brillo)"/>
+  <path d="M16 46 Q16 37 25 37 L103 37 Q112 37 112 46 L112 104 Q112 113 103 113 L25 113 Q16 113 16 104 Z" fill="none" stroke="url(#borde)" stroke-width="3"/>
+  <!-- Disco del laberinto -->
+  <circle cx="64" cy="75.5" r="33.5" fill="#ffffff" fill-opacity="0.92"/>
+  <circle cx="64" cy="75.5" r="33.5" fill="url(#placa)"/>
+  <circle cx="64" cy="75.5" r="32.9" fill="none" stroke="#ffffff" stroke-opacity="0.9" stroke-width="1.2"/>
+  <circle cx="64" cy="75.5" r="22" fill="url(#calor)"/>
+  <!-- Muros del laberinto -->
+  <path d="M37.72 88.89 A29.5 29.5 0 1 1 49.70 101.30 M82.91 68.99 A20 20 0 1 1 72.45 57.37 M59.07 84.77 A10.5 10.5 0 1 1 72.27 81.96 M61.91 95.39 L60.92 104.84 M66.18 65.23 L68.16 55.94" fill="none" stroke="#1e1b2e" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- Hilo de Ariadna -->
+  <path d="M51.75 105.82 C43.87 101.27 46.81 93.30 41.39 85.57 A24.75 24.75 0 0 1 76.38 54.07 C80.56 57.11 76.02 66.11 78.14 69.79 A15.25 15.25 0 0 1 72.08 88.43 C66.65 90.52 63.79 81.50 64 75.5" fill="none" stroke="#fab387" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Ovillo en el centro -->
+  <circle cx="64" cy="75.5" r="6.6" fill="url(#ovillo)"/>
+  <circle cx="61.8" cy="73.3" r="2" fill="#ffffff" fill-opacity="0.9"/>
+</svg>

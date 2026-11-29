@@ -138,7 +138,7 @@ impl Ventana {
         let estado = config::cargar_estado();
         let win = gtk::ApplicationWindow::builder().application(app).title("Teseo").default_width(1320).default_height(820).build();
         win.add_css_class("teseo");
-        win.set_icon_name(Some("system-file-manager"));
+        win.set_icon_name(Some(ID));
 
         // Paneles.
         let casa = archivos::casa();

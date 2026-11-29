@@ -13,6 +13,7 @@ cargo build --release
 rm -rf "$RAIZ"
 install -Dm755 target/release/teseo            "$RAIZ/usr/bin/teseo"
 install -Dm644 empaquetado/teseo.desktop        "$RAIZ/usr/share/applications/teseo.desktop"
+install -Dm644 empaquetado/es.teseo.Teseo.svg "$RAIZ/usr/share/icons/hicolor/scalable/apps/es.teseo.Teseo.svg"
 install -Dm644 LICENSE                          "$RAIZ/usr/share/doc/teseo/copyright"
 install -Dm644 README.md                        "$RAIZ/usr/share/doc/teseo/README.md"
 
@@ -44,6 +45,7 @@ cat > "$RAIZ/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
 command -v update-desktop-database >/dev/null && update-desktop-database -q /usr/share/applications || true
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
 EOF
 cp "$RAIZ/DEBIAN/postinst" "$RAIZ/DEBIAN/postrm"
 chmod 755 "$RAIZ/DEBIAN/postinst" "$RAIZ/DEBIAN/postrm"

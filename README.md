@@ -1,3 +1,5 @@
+<p align="center"><img src="empaquetado/es.teseo.Teseo.svg" width="128" alt="Icono de Teseo"></p>
+
 # Teseo
 
 **Navegador de archivos de cristal para Hyprland.** Doble panel para copiar y mover de un lado a otro, vista rápida con la barra espaciadora como en macOS, etiquetas de colores, servidores SFTP con usuario y contraseña, unidades de red con un par de clics, un escáner de red visual sobre nmap y un cliente MQTT para ver y controlar dispositivos.
@@ -119,7 +121,7 @@ Lugares, favoritos (`Ctrl+D`; clic derecho para quitarlos), dispositivos con su 
 Descarga `teseo_<versión>_amd64.deb` de la página de [Releases](https://github.com/Rain1971/teseo/releases) e instálalo:
 
 ```bash
-sudo apt install ./teseo_0.1.0_amd64.deb
+sudo apt install ./teseo_0.1.1_amd64.deb
 ```
 
 Instala `/usr/bin/teseo` y su entrada de escritorio. Para que sea el navegador predeterminado de carpetas y se abra con `SUPER+E`:

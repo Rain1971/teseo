@@ -17,6 +17,8 @@ mv -f "$BIN/teseo.nuevo" "$BIN/teseo"
 
 # Ruta completa: Hyprland y los lanzadores no siempre tienen ~/.local/bin en el PATH.
 sed "s|^Exec=teseo|Exec=$BIN/teseo|" empaquetado/teseo.desktop > "$HOME/.local/share/applications/teseo.desktop"
+install -Dm644 empaquetado/es.teseo.Teseo.svg "$HOME/.local/share/icons/hicolor/scalable/apps/es.teseo.Teseo.svg"
+gtk-update-icon-cache -q -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 xdg-mime default teseo.desktop inode/directory
 

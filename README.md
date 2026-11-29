@@ -121,7 +121,7 @@ Lugares, favoritos (`Ctrl+D`; clic derecho para quitarlos), dispositivos con su 
 Descarga `teseo_<versión>_amd64.deb` de la página de [Releases](https://github.com/Rain1971/teseo/releases) e instálalo:
 
 ```bash
-sudo apt install ./teseo_0.1.1_amd64.deb
+sudo apt install ./teseo_0.1.2_amd64.deb
 ```
 
 Instala `/usr/bin/teseo` y su entrada de escritorio. Para que sea el navegador predeterminado de carpetas y se abra con `SUPER+E`:

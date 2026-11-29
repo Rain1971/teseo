@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Icono de Teseo: carpeta de cristal con un laberinto circular de estilo cretense en la cara
-     frontal y el hilo de Ariadna, en melocotón, que entra por abajo a la izquierda, rodea los
-     anillos y llega hasta el ovillo del centro.
-     Copyright (c) 2026 Rafael Salas. Licencia MIT. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Icono de Teseo: carpeta de cristal con un laberinto circular de estilo cretense en la cara
+       frontal y el hilo de Ariadna, en melocotón, que entra por abajo a la izquierda, rodea los
+       anillos y llega hasta el ovillo del centro.
+       Copyright (c) 2026 Rafael Salas. Licencia MIT. -->
   <defs>
     <linearGradient id="relleno" x1="16" y1="37" x2="112" y2="113" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#89b4fa"/>

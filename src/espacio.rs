@@ -897,9 +897,22 @@ pub fn analizar(vista: &gtk::Widget, ruta: PathBuf) {
 
 /// Pasos del guion de prueba: `entrar:<nombre>`, `ir:<ruta>`, `subir`, `raiz`, `pestana:<carpetas|grandes|tipos>`,
 /// `raton:<fx>,<fy>` (ratón sobre el mapa, en fracciones de su tamaño), `tipo:<n>`,
-/// `menu` (menú del cuadro bajo el ratón) y `detener`.
+/// `menu` (menú del cuadro bajo el ratón), `detener`, `chip:<n>` (pulsa la tarjeta n) y
+/// `pulsar` (pulsa el botón Analizar/Detener).
 pub fn prueba(vista: &gtk::Widget, orden: &str) {
     let Some(v) = buscar(vista) else { return };
+    // Pulsaciones reales: pasan por los mismos manejadores que el ratón.
+    if orden == "pulsar" {
+        v.b_accion.emit_clicked();
+        return;
+    }
+    if let Some(n) = orden.strip_prefix("chip:") {
+        let b = n.parse::<usize>().ok().and_then(|i| v.lista_chips.borrow().get(i).map(|c| c.boton.clone()));
+        if let Some(b) = b {
+            b.emit_clicked();
+        }
+        return;
+    }
     if let Some(n) = orden.strip_prefix("entrar:") {
         let destino = {
             let e = v.e.borrow();
@@ -1230,9 +1243,14 @@ fn construir() -> Rc<Vista> {
     let w = Rc::downgrade(&v);
     v.b_accion.connect_clicked(move |_| {
         let Some(v) = w.upgrade() else { return };
-        if v.e.borrow().progreso.is_some() {
+        // Sin préstamos vivos al llamar: `empezar` y `detener` modifican el estado.
+        let (corriendo, objetivo) = {
+            let e = v.e.borrow();
+            (e.progreso.is_some(), e.objetivo.clone())
+        };
+        if corriendo {
             detener(&v);
-        } else if let Some(r) = v.e.borrow().objetivo.clone() {
+        } else if let Some(r) = objetivo {
             empezar(&v, r);
         }
     });
@@ -1332,7 +1350,8 @@ fn rehacer_chips(v: &Rc<Vista>) {
         d.set_text(&bonita(&casa));
     }
     meter(b, casa.clone());
-    let actual = v.actual.borrow().clone().and_then(|f| f());
+    let f = v.actual.borrow().clone();
+    let actual = f.and_then(|f| f());
     if let Some(a) = actual {
         let (b, d) = chip(G_CARPETA_ABIERTA, "#89b4fa", "Carpeta actual", None, None);
         d.set_text(&bonita(&a));
@@ -1354,7 +1373,8 @@ fn rehacer_chips(v: &Rc<Vista>) {
     elegir_b.connect_clicked(move |b| {
         let Some(v) = w.upgrade() else { return };
         let dlg = gtk::FileDialog::builder().title("Carpeta que analizar").modal(true).build();
-        if let Some(r) = v.e.borrow().objetivo.clone().filter(|r| r.is_dir()) {
+        let inicial = v.e.borrow().objetivo.clone();
+        if let Some(r) = inicial.filter(|r| r.is_dir()) {
             dlg.set_initial_folder(Some(&gio::File::for_path(r)));
         }
         let ventana = b.root().and_downcast::<gtk::Window>();

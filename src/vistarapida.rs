@@ -199,7 +199,7 @@ impl VistaRapida {
         if !self.abierta.replace(false) {
             return;
         }
-        if let Some(v) = self.video.borrow_mut().take() {
+        if let Some(v) = self.video.take() {
             if let Some(m) = v.media_stream() {
                 m.pause();
             }
@@ -235,7 +235,7 @@ impl VistaRapida {
     pub fn mostrar(self: &Rc<Self>, panel: &Panel, e: Entrada) {
         let turno = self.turno.get() + 1;
         self.turno.set(turno);
-        if let Some(v) = self.video.borrow_mut().take() {
+        if let Some(v) = self.video.take() {
             if let Some(m) = v.media_stream() {
                 m.pause();
             }

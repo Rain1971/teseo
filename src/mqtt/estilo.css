@@ -1,0 +1,356 @@
+/* ─────────────────────────────────────────────────────────────────────
+   Teseo · MQTT · cristal líquido
+   Usa los colores de la paleta base (@glass_bg, @lavender, …).
+   ───────────────────────────────────────────────────────────────────── */
+
+.mq-vista { padding: 14px; background: transparent; }
+.mq-vista label { color: @text; }
+.mq-icono { font-family: "MesloLGS NF", "FontAwesome"; font-weight: 400; }
+
+/* ── Tarjetas e islas de cristal ── */
+.mq-tarjeta, .mq-isla, .mq-barra .mq-seg {
+  border-radius: 16px;
+  border: 1px solid @glass_edge;
+  background-color: @glass_bg;
+  background-image: linear-gradient(180deg, @glass_hi 0%, @glass_lo 45%, rgba(255,255,255,0.0) 55%, rgba(255,255,255,0.04) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    inset 0 0 12px rgba(255, 255, 255, 0.04),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.mq-tarjeta { padding: 14px; }
+.mq-tarjeta { background-image: linear-gradient(180deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.02) 18%, rgba(255,255,255,0.0) 60%, rgba(255,255,255,0.03) 100%); }
+.mq-isla { padding: 5px 8px 5px 12px; min-height: 36px; }
+.mq-hundido {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background-color: rgba(0, 0, 0, 0.20);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.mq-hundido > textview, .mq-hundido textview text { background: transparent; }
+
+.mq-titulo { font-size: 13px; font-weight: 700; }
+.mq-titulo-ico { color: @lavender; font-size: 13px; }
+.mq-h1 { font-size: 20px; font-weight: 800; color: #ffffff; }
+.mq-sub { color: @dim; font-size: 11px; font-weight: 500; }
+
+/* ── Barra superior ── */
+.mq-barra { min-height: 46px; }
+.mq-seg { padding: 3px; border-radius: 14px; }
+.mq-seg.mini {
+  padding: 2px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: rgba(0, 0, 0, 0.18);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+button.mq-pestana, togglebutton.mq-pestana, button.mq-pestana:checked {
+  min-height: 0;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 11px;
+  background: none;
+  box-shadow: none;
+  color: @dim;
+  transition: all 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.mq-seg.mini button.mq-pestana { padding: 3px 10px; border-radius: 9px; font-size: 11px; }
+button.mq-pestana label { color: @dim; transition: color 200ms ease; }
+button.mq-pestana:hover { background-color: rgba(255, 255, 255, 0.08); }
+button.mq-pestana:hover label { color: @text; }
+button.mq-pestana:checked {
+  background-image: linear-gradient(135deg, rgba(203,166,247,0.95), rgba(180,190,254,0.85));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 2px 10px rgba(180, 160, 255, 0.45);
+}
+button.mq-pestana:checked label { color: #1e1b2e; }
+button.mq-isla-boton {
+  padding: 9px 16px;
+  border-radius: 16px;
+  border: 1px solid @glass_edge;
+  background-color: @glass_bg;
+  background-image: linear-gradient(180deg, @glass_hi 0%, @glass_lo 45%, rgba(255,255,255,0.0) 55%, rgba(255,255,255,0.04) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 6px 18px rgba(0,0,0,0.35);
+}
+button.mq-isla-boton label { color: @text; }
+button.mq-isla-boton .mq-icono { color: @mauve; }
+button.mq-isla-boton:checked .mq-icono { color: #1e1b2e; }
+
+.mq-con-nombre { font-size: 12px; font-weight: 700; }
+.mq-con-detalle { font-size: 10px; color: @dim; font-weight: 500; }
+
+/* Punto de estado */
+.mq-punto {
+  min-width: 9px;
+  min-height: 9px;
+  border-radius: 99px;
+  background-color: rgba(255, 255, 255, 0.22);
+  transition: all 300ms ease;
+}
+.mq-punto.on { background-color: @green; animation: mq-respirar 2.4s ease-in-out infinite; }
+.mq-punto.busy { background-color: @yellow; animation: mq-parpadeo 0.9s ease-in-out infinite; }
+.mq-punto.err { background-color: @red; box-shadow: 0 0 8px rgba(243, 139, 168, 0.8); animation: mq-parpadeo 1.4s ease-in-out infinite; }
+@keyframes mq-respirar {
+  0%   { opacity: 0.55; box-shadow: 0 0 2px rgba(166, 227, 161, 0.4); }
+  50%  { opacity: 1.0;  box-shadow: 0 0 11px rgba(166, 227, 161, 0.95); }
+  100% { opacity: 0.55; box-shadow: 0 0 2px rgba(166, 227, 161, 0.4); }
+}
+@keyframes mq-parpadeo { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+
+/* Tasa de mensajes */
+.mq-tasa-ico { color: @dim; font-size: 13px; transition: all 300ms ease; }
+.mq-tasa.activo .mq-tasa-ico { color: @yellow; text-shadow: 0 0 8px rgba(249, 226, 175, 0.8); }
+.mq-tasa-num { font-size: 14px; font-weight: 800; color: #ffffff; font-feature-settings: "tnum"; min-width: 34px; }
+.mq-tasa-uni { font-size: 10px; color: @dim; }
+
+/* ── Botones ── */
+button.mq-go {
+  min-height: 0;
+  padding: 6px 14px;
+  border-radius: 11px;
+  border: none;
+  background-image: linear-gradient(135deg, #cba6f7, #89b4fa);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 10px rgba(180, 160, 255, 0.4);
+  transition: all 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+button.mq-go label { color: #1e1b2e; font-weight: 700; }
+button.mq-go:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 2px 16px rgba(180, 160, 255, 0.65); }
+button.mq-go:active { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 4px rgba(180, 160, 255, 0.4); }
+button.mq-go.peligro { background-image: linear-gradient(135deg, rgba(243,139,168,0.28), rgba(250,179,135,0.18)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.18); border: 1px solid rgba(243,139,168,0.45); }
+button.mq-go.peligro label { color: @red; }
+button.mq-go.grande { padding: 10px 14px; border-radius: 13px; }
+button.mq-go.hecho { background-image: linear-gradient(135deg, #a6e3a1, #94e2d5); box-shadow: inset 0 1px 0 rgba(255,255,255,0.6), 0 0 18px rgba(166, 227, 161, 0.6); }
+button.mq-go:disabled { opacity: 0.5; }
+
+button.mq-boton {
+  background-image: none;
+  color: @text;
+  min-height: 0;
+  padding: 5px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background-color: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: all 200ms ease;
+}
+button.mq-boton label { font-size: 11px; }
+button.mq-boton .mq-icono { color: @lavender; font-size: 11px; }
+button.mq-boton:hover { background-color: rgba(203, 166, 247, 0.16); border-color: rgba(203, 166, 247, 0.45); }
+button.mq-boton.peligro .mq-icono, button.mq-boton.peligro label { color: @red; }
+button.mq-boton.peligro:hover { background-color: rgba(243, 139, 168, 0.16); border-color: rgba(243, 139, 168, 0.45); }
+button.mq-boton.aviso { border-color: rgba(249, 226, 175, 0.4); background-color: rgba(249, 226, 175, 0.10); }
+button.mq-boton.aviso label, button.mq-boton.aviso .mq-icono { color: @yellow; }
+button.mq-boton.hecho { background-color: rgba(166, 227, 161, 0.22); border-color: rgba(166, 227, 161, 0.6); }
+button.mq-boton:disabled { opacity: 0.45; }
+
+button.mq-boton-ico, togglebutton.mq-boton-ico {
+  background-image: none;
+  min-height: 0;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 9px;
+  border: none;
+  background: none;
+  box-shadow: none;
+  transition: all 180ms ease;
+}
+button.mq-boton-ico .mq-icono { color: @lavender; font-size: 12px; }
+button.mq-boton-ico:hover { background-color: rgba(255, 255, 255, 0.10); box-shadow: inset 0 1px 0 rgba(255,255,255,0.18); }
+button.mq-boton-ico:checked, button.mq-boton-ico.activo { background-color: rgba(249, 226, 175, 0.18); }
+button.mq-boton-ico:checked .mq-icono { color: @yellow; }
+button.mq-boton-ico.hecho { background-color: rgba(166, 227, 161, 0.22); }
+button.mq-boton-ico.hecho .mq-icono { color: @green; }
+button.mq-boton-ico:disabled { opacity: 0.35; }
+
+/* ── Aviso de error ── */
+.mq-aviso {
+  margin: 0 2px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(243, 139, 168, 0.45);
+  background-color: rgba(60, 22, 40, 0.45);
+  background-image: linear-gradient(120deg, rgba(243, 139, 168, 0.22), rgba(250, 179, 135, 0.06));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.mq-aviso-ico { color: @red; font-size: 14px; }
+.mq-aviso-txt { font-size: 12px; font-weight: 600; }
+
+/* ── Páginas ── */
+.mq-pagina { padding: 6px 4px; }
+
+/* Brokers */
+button.mq-broker, button.mq-broker-nuevo {
+  min-height: 132px;
+  min-width: 230px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid @glass_edge;
+  background-color: @glass_bg;
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.02) 40%, rgba(255,255,255,0.0) 60%, rgba(255,255,255,0.04) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(0,0,0,0.22), 0 6px 18px rgba(0,0,0,0.35);
+  transition: all 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+button.mq-broker:hover { border-color: rgba(203, 166, 247, 0.55); box-shadow: inset 0 1px 0 rgba(255,255,255,0.32), 0 10px 26px rgba(0,0,0,0.42), 0 0 18px rgba(203, 166, 247, 0.18); }
+button.mq-broker:active { background-color: rgba(255, 255, 255, 0.10); }
+button.mq-broker.conectado {
+  background-image: linear-gradient(120deg, rgba(148, 226, 213, 0.22), rgba(137, 180, 250, 0.10));
+  border-color: rgba(148, 226, 213, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 0 22px rgba(148, 226, 213, 0.22), 0 6px 18px rgba(0,0,0,0.35);
+}
+.mq-broker-ico {
+  font-size: 14px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 10px;
+  color: @lavender;
+  background-color: rgba(255, 255, 255, 0.08);
+  transition: all 300ms ease;
+}
+button.mq-broker.conectado .mq-broker-ico { color: #1e1b2e; background-image: linear-gradient(135deg, #94e2d5, #89b4fa); box-shadow: 0 2px 10px rgba(148, 226, 213, 0.45); }
+.mq-broker-nombre { font-size: 14px; font-weight: 800; }
+.mq-broker-host { font-size: 11px; color: @dim; }
+.mq-broker-estado { font-size: 10px; color: @dim; margin-top: 4px; }
+button.mq-broker.conectado .mq-broker-estado { color: @teal; }
+button.mq-broker-editar { margin: 10px; opacity: 0.6; }
+button.mq-broker-editar:hover { opacity: 1; }
+button.mq-broker-nuevo { border-style: dashed; border-color: rgba(255,255,255,0.22); background-color: rgba(255,255,255,0.03); background-image: none; box-shadow: none; }
+button.mq-broker-nuevo:hover { border-color: rgba(203, 166, 247, 0.6); background-color: rgba(203, 166, 247, 0.08); }
+.mq-nuevo-ico { font-size: 22px; color: @mauve; }
+.mq-vista flowboxchild { padding: 0; background: none; }
+
+/* Chips */
+.mq-chip {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  color: @text;
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.mq-chip.tls { color: @green; background-color: rgba(166, 227, 161, 0.14); }
+.mq-chip.subs { color: @sky; background-color: rgba(137, 220, 235, 0.10); }
+.mq-chip.json { color: @lavender; background-color: rgba(180, 190, 254, 0.14); }
+.mq-chip.num { color: @peach; background-color: rgba(250, 179, 135, 0.14); }
+.mq-chip.bin { color: @red; background-color: rgba(243, 139, 168, 0.14); }
+.mq-chip.ret { color: @yellow; background-color: rgba(249, 226, 175, 0.14); }
+.mq-mini-chip { font-size: 9px; font-weight: 700; padding: 0 5px; border-radius: 6px; color: @dim; background-color: rgba(255,255,255,0.07); }
+.mq-mini-chip.ret { color: @yellow; background-color: rgba(249, 226, 175, 0.14); }
+.mq-mini-chip.json { color: @lavender; background-color: rgba(180, 190, 254, 0.14); }
+
+/* Aparición */
+.mq-aparecer { animation: mq-entrar 420ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes mq-entrar { from { opacity: 0; transform: translateY(10px) scale(0.94); } to { opacity: 1; transform: none; } }
+
+/* ── Entradas y formularios ── */
+entry.mq-entrada, spinbutton.mq-entrada, passwordentry.mq-entrada, entry.mq-entrada.search {
+  min-height: 30px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background-color: rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  color: @text;
+  padding: 0 8px;
+  transition: all 200ms ease;
+}
+.mq-entrada text { color: @text; }
+.mq-entrada text placeholder { color: @dim; }
+.mq-entrada:focus-within { border-color: rgba(203, 166, 247, 0.7); box-shadow: 0 0 0 2px rgba(203, 166, 247, 0.25); }
+.mq-entrada.error { border-color: rgba(243, 139, 168, 0.8); box-shadow: 0 0 0 2px rgba(243, 139, 168, 0.25); }
+spinbutton.mq-entrada button { border: none; background: none; box-shadow: none; color: @dim; }
+spinbutton.mq-entrada button:hover { color: @text; background-color: rgba(255,255,255,0.08); }
+.mq-form-et { font-size: 11px; color: @dim; font-weight: 600; }
+.mq-form-error { font-size: 11px; color: @red; }
+
+dropdown.mq-desplegable > button {
+  background-image: none;
+  color: @text;
+  min-height: 0;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background-color: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+dropdown.mq-desplegable > button label { font-size: 11px; }
+dropdown.mq-desplegable popover > contents, popover.mq-pop > contents { background: none; border: none; box-shadow: none; padding: 0; }
+dropdown.mq-desplegable popover > contents {
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(203, 166, 247, 0.35);
+  background-color: rgba(30, 26, 44, 0.92);
+  box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+}
+dropdown.mq-desplegable popover listview row { border-radius: 8px; padding: 4px 8px; }
+dropdown.mq-desplegable popover listview row:hover { background-color: rgba(203,166,247,0.18); }
+popover.mq-pop { background: none; }
+.mq-panel {
+  padding: 16px;
+  min-width: 320px;
+  border-radius: 22px;
+  border: 1px solid rgba(203, 166, 247, 0.45);
+  background-color: rgba(30, 26, 44, 0.88);
+  background-image:
+    radial-gradient(circle at 20% 0%, rgba(255,255,255,0.14), rgba(255,255,255,0) 55%),
+    linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.01) 60%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.30), inset 0 0 24px rgba(255,255,255,0.05), 0 18px 40px rgba(0,0,0,0.45);
+}
+
+/* ── Explorador ── */
+paned.mq-paned > separator, .mq-vista paned > separator { min-width: 12px; min-height: 12px; background: none; border: none; box-shadow: none; }
+.mq-subs { padding: 1px 0 4px 0; }
+.mq-sub-chip {
+  padding: 2px 3px 2px 10px;
+  border-radius: 99px;
+  border: 1px solid rgba(137, 220, 235, 0.30);
+  background-color: rgba(137, 220, 235, 0.10);
+}
+.mq-sub-filtro { font-size: 11px; font-weight: 700; color: @sky; }
+.mq-sub-qos { font-size: 9px; font-weight: 700; color: @dim; }
+button.mq-sub-x { min-height: 0; min-width: 0; padding: 2px 6px; border-radius: 99px; border: none; background: none; box-shadow: none; }
+button.mq-sub-x .mq-icono { font-size: 9px; color: @dim; }
+button.mq-sub-x:hover { background-color: rgba(243, 139, 168, 0.22); }
+button.mq-sub-x:hover .mq-icono { color: @red; }
+
+.mq-tema { font-size: 13px; font-weight: 800; color: #ffffff; }
+textview.mq-codigo, textview.mq-codigo text { background: transparent; color: @text; font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 500; }
+textview.mq-codigo text selection { background-color: rgba(203, 166, 247, 0.35); }
+.mq-vacio-ico { font-size: 28px; color: rgba(180, 190, 254, 0.45); }
+
+list.mq-lista, .mq-lista { background: none; }
+.mq-lista > row.mq-hist-fila {
+  padding: 6px 10px;
+  margin: 2px 0;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 3px 0 0 rgba(148, 226, 213, 0.0);
+  transition: background-color 900ms ease-out, box-shadow 900ms ease-out;
+}
+.mq-lista > row.mq-hist-fila:hover { background-color: rgba(255, 255, 255, 0.08); transition: background-color 150ms ease; }
+.mq-lista > row.mq-hist-fila:selected { background-color: rgba(180, 190, 254, 0.18); }
+/* Recién llegada: se enciende y se apaga con la transición */
+.mq-lista > row.mq-hist-fila.mq-nuevo {
+  background-color: rgba(148, 226, 213, 0.30);
+  box-shadow: inset 3px 0 0 rgba(148, 226, 213, 0.9);
+  transition: none;
+}
+.mq-hist-hora { font-size: 10px; color: @dim; font-feature-settings: "tnum"; }
+.mq-hist-txt { font-size: 11px; font-weight: 500; }
+
+/* ── Publicar ── */
+.mq-cajon-envoltura { padding-left: 12px; }
+.mq-cajon { min-width: 330px; }
+.mq-validez { font-family: "JetBrains Mono", "MesloLGS NF"; font-size: 10px; }
+.mq-validez.ok { color: @green; }
+.mq-validez.mal { color: @red; }
+
+.mq-vista scrolledwindow, .mq-vista scrolledwindow > viewport { background: none; }
+.mq-vista scrollbar { background: none; border: none; }
+.mq-vista scrollbar slider { min-width: 4px; min-height: 4px; border-radius: 99px; background-color: rgba(255, 255, 255, 0.2); }
+.mq-vista scrollbar slider:hover { background-color: rgba(255, 255, 255, 0.35); }
+
+/* Respuesta táctil: los botones se hunden un poco al pulsarlos */
+button.mq-broker:hover { transform: translateY(-2px); }
+button.mq-broker:active, button.mq-broker-nuevo:active { transform: scale(0.97); transition: all 90ms ease; }
+button.mq-go:active, button.mq-boton:active, button.mq-pestana:active { transform: scale(0.95); transition: all 90ms ease; }
+button.mq-boton-ico:active { transform: scale(0.88); transition: all 90ms ease; }

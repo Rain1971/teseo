@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Teseo
+GenericName=Navegador de archivos
+Comment=Navegador de archivos de cristal: doble panel, vista rápida, SFTP, red y MQTT
+Exec=teseo %U
+Icon=system-file-manager
+Terminal=false
+Categories=System;FileTools;FileManager;Utility;
+MimeType=inode/directory;
+Keywords=archivos;carpetas;explorador;sftp;smb;red;nmap;mqtt;
+StartupWMClass=es.teseo.Teseo
+StartupNotify=true

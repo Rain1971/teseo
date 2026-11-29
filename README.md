@@ -1,0 +1,253 @@
+# Teseo
+
+**Navegador de archivos de cristal para Hyprland.** Doble panel para copiar y mover de un lado a otro, vista rápida con la barra espaciadora como en macOS, etiquetas de colores, servidores SFTP con usuario y contraseña, unidades de red con un par de clics, un escáner de red visual sobre nmap y un cliente MQTT para ver y controlar dispositivos.
+
+Está escrito en Rust con GTK 4. La ventana es translúcida y Hyprland la desenfoca, así que se ve como vidrio esmerilado, con la misma paleta que el resto del escritorio (Cristal, Pulso, Recorte…). No lleva botones de minimizar ni maximizar: en Hyprland no pintan nada.
+
+![Vista rápida de código](docs/capturas/vista-rapida.png)
+![Pantalla partida en rejilla](docs/capturas/pantalla-partida.png)
+![Escáner de red](docs/capturas/escaner.png)
+![MQTT](docs/capturas/mqtt.png)
+
+---
+
+## Índice
+
+- [Características](#características)
+- [Requisitos](#requisitos)
+- [Compilación e instalación](#compilación-e-instalación)
+- [Atajos de teclado](#atajos-de-teclado)
+- [Dónde guarda las cosas](#dónde-guarda-las-cosas)
+- [Cómo funciona](#cómo-funciona)
+- [Estructura del código](#estructura-del-código)
+- [Pruebas](#pruebas)
+- [Solución de problemas](#solución-de-problemas)
+- [Autor](#autor)
+- [Licencia](#licencia)
+
+---
+
+## Características
+
+### Archivos
+- **Pantalla partida** (`F3`): dos paneles lado a lado, con una animación propia del divisor. `F5` copia y `F6` mueve lo seleccionado al otro panel; `Tab` cambia de panel; `Ctrl+=` abre la misma carpeta en los dos y `Ctrl+U` los intercambia.
+- **Lista o rejilla** (`Ctrl+1` / `Ctrl+2`), con miniaturas de las imágenes en la rejilla.
+- **Migas de pan** que se pulsan para subir; doble clic en el hueco o `Ctrl+L` para escribir la ruta (admite `~`, rutas absolutas y `smb://`, `sftp://`, `ftp://`…).
+- **Filtro instantáneo**: basta con empezar a escribir sobre la lista. Con «subcarpetas» busca en todo el árbol.
+- **Orden natural** (`foto2` antes que `foto10`), las carpetas siempre primero, por nombre, tipo, tamaño o fecha.
+- **Arrastrar y soltar** entre paneles, a la barra lateral y desde o hacia otras aplicaciones (con `Mayús` se mueve).
+- **Copias en segundo plano** con su tarjeta de progreso (velocidad y tiempo restante) y botón para cancelar. Nunca sobrescribe: si el nombre existe, crea «nombre (2)».
+- **Renombrar** (`F2`) con el nombre seleccionado sin la extensión, y **renombrado por lotes** cuando hay varios elementos: buscar y cambiar, plantilla con `{nombre}` y `{n}`, y vista previa.
+- **Papelera** (`Supr`) y borrado definitivo (`Mayús+Supr`, con confirmación).
+- **Comprimir** en ZIP, TAR.GZ o 7Z y **extraer aquí**.
+- **Abrir con** cualquier aplicación registrada para ese tipo, terminal en la carpeta (`F4`, en `kitty`; en un servidor abre `ssh` ya en esa carpeta), copiar la ruta, hacer ejecutable.
+- **Paleta de órdenes** (`Ctrl+K`): escribe lo que quieres hacer, una ruta, un favorito o un servidor.
+- Se refresca solo cuando cambia la carpeta y recuerda los paneles, la vista y los favoritos.
+
+### Vista rápida (Espacio)
+Como en macOS: `Espacio` abre en grande lo seleccionado y las flechas pasan al anterior o al siguiente sin cerrarla.
+
+| Tipo | Qué muestra |
+|------|-------------|
+| Imágenes | La imagen ajustada a la ventana y su resolución |
+| Vídeo y audio | Reproductor integrado |
+| PDF | Las primeras páginas y el número total |
+| Código y texto | Resaltado de sintaxis (más de cien lenguajes), con números de línea |
+| Office y OpenDocument | El texto de `docx`, `odt`, `pptx`, `xlsx`… |
+| Comprimidos | La lista de lo que contienen |
+| Carpetas | Elementos, tamaño total, etiquetas y lo último modificado |
+| Lo demás | Icono grande, tamaño, permisos y lo que dice `file` |
+
+Los archivos de un servidor se bajan a la caché antes de mostrarlos.
+
+### Etiquetas de colores
+- `Ctrl+T` (o el menú contextual) pone y quita etiquetas a la selección o a la carpeta actual.
+- Cada etiqueta tiene su **color propio**; se crean escribiendo el nombre y eligiendo el color, y con clic derecho se cambia el color o se borran.
+- Se ven como una barra de color a la izquierda de la fila y puntos junto al nombre.
+- En la barra lateral, cada etiqueta lista todo lo que la lleva, esté donde esté.
+- Las etiquetas siguen al archivo cuando se renombra o se mueve desde Teseo.
+
+### Servidores SFTP
+- Alta de servidores con nombre, servidor, puerto, usuario, contraseña, carpeta inicial y color.
+- La contraseña se guarda en el **llavero de GNOME** (Secret Service). Si el llavero no está disponible, en `~/.config/teseo/claves.toml` con permisos `0600`.
+- También entra con el agente SSH o con las claves de `~/.ssh`.
+- La clave del servidor se comprueba contra `~/.ssh/known_hosts` con las reglas de OpenSSH: un servidor nuevo enseña su huella **antes** de mandar la contraseña, y una clave cambiada se rechaza siempre.
+- Al pulsar un servidor se abre en el panel derecho de la pantalla partida, listo para mandar y recibir con `F5`/`F6` o arrastrando. Se puede navegar, crear, renombrar, borrar y abrir archivos remotos.
+
+### Unidades de red
+- **Conectar…** abre un diálogo con tarjetas para Windows/SMB, SFTP, FTP, WebDAV, NFS y AFP: servidor, recurso, usuario y contraseña, y listo.
+- **Explorar la red** muestra los equipos que se anuncian en la red local y los monta con un clic.
+- Lo montado aparece en la barra lateral con su espacio libre y un botón para desconectar; los lugares guardados se vuelven a montar con un clic (contraseña en el llavero).
+- Se monta con GVfs, así que funciona como una carpeta local más.
+
+### Escáner de red
+Un nmap visual:
+- Redes locales detectadas como chips (más la puerta de enlace y este equipo), o cualquier IP, rango o nombre.
+- Perfiles en tarjetas grandes: descubrir equipos, rápido, completo, todos los puertos, servicios y versiones, sistema operativo, SYN sigiloso, vulnerabilidades y UDP. Ajustes finos de temporización, `-Pn`, `-sV`, `-O`, traceroute, puertos y scripts, con la orden de nmap a la vista.
+- Durante el escaneo, un **radar** con barrido; al terminar, un **mapa de la red** con la puerta de enlace en el centro, cada equipo coloreado por tipo y sus puertos como satélites.
+- Ficha de cada equipo: IP, MAC y fabricante, sistema, puertos con servicio y versión, y botones para abrir en el navegador o conectar por SSH.
+- Exporta a JSON o XML. Si nmap no está instalado usa un motor interno (TCP y ARP).
+
+### MQTT
+- **Brokers** en tarjetas: servidor, puerto, TLS (rustls con los certificados del sistema), usuario, contraseña, identificador y suscripciones. Un clic conecta y salta al explorador; se reconecta solo si se cae.
+- **Explorador de temas** en árbol, en vivo: cada tema muestra su último valor y cuántos mensajes lleva, con un destello cuando llega uno nuevo; los retenidos llevan su marca.
+- **Mensaje**: JSON sangrado y coloreado, texto o hexadecimal, con hora, QoS y tamaño, más el historial de ese tema.
+- **Gráfica** en vivo de los valores numéricos (o de un campo del JSON), con último, mínimo y máximo y ventanas de 1, 5 y 15 minutos.
+- **Panel**: fija temas como baldosas: número grande con su minigráfica, interruptor que publica en el tema de órdenes que elijas, o texto.
+- **Publicar** con QoS, retenido y JSON o texto, con las últimas publicaciones a mano.
+- Mensajes por segundo y botón de pausa; aguanta miles de temas sin que la ventana se resienta.
+
+### Barra lateral
+Lugares, favoritos (`Ctrl+D`; clic derecho para quitarlos), dispositivos con su espacio libre, red, servidores, etiquetas y herramientas. Clic central abre el lugar en el otro panel; soltar archivos sobre un lugar los copia allí. Se oculta con `F9`.
+
+---
+
+## Requisitos
+
+- Hyprland (o cualquier compositor Wayland; el desenfoque lo pone el compositor).
+- GTK 4.16 o posterior, GVfs (`gvfs-backends`, `gvfs-fuse`) para las unidades de red.
+- Fuentes JetBrains Mono y MesloLGS NF; tema de iconos Papirus-Dark.
+- Opcionales: `nmap` (escáner completo), `7z` (comprimir, extraer y documentos de Office), `pdftoppm`/`pdfinfo` de poppler-utils (PDF), `kitty` (terminal), GNOME Keyring (contraseñas).
+- Rust estable (edición 2024) para compilar.
+
+---
+
+## Compilación e instalación
+
+```bash
+./instalar.sh
+```
+
+Compila en modo *release*, copia el binario a `~/.local/bin/teseo` (guarda el anterior como `teseo.anterior`), instala `teseo.desktop`, lo deja como aplicación predeterminada para carpetas y cambia `$fileManager` en `~/.config/hypr/hyprland.conf` para que `SUPER+E` abra Teseo (la configuración anterior queda en `hyprland.conf.antes-teseo`).
+
+Para volver a Nautilus como predeterminado:
+
+```bash
+xdg-mime default org.gnome.Nautilus.desktop inode/directory
+```
+
+---
+
+## Atajos de teclado
+
+| Atajo | Acción |
+|-------|--------|
+| `Espacio` | Vista rápida (flechas: anterior/siguiente) |
+| `F3` | Pantalla partida |
+| `Tab` | Cambiar de panel |
+| `F5` / `F6` | Copiar / mover al otro panel |
+| `F2` | Renombrar (por lotes si hay varios) |
+| `F4` | Terminal aquí |
+| `F7` o `Ctrl+Mayús+N` | Nueva carpeta |
+| `F9` | Barra lateral |
+| `Supr` / `Mayús+Supr` | Papelera / borrar definitivamente |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copiar / cortar / pegar (también con otras aplicaciones) |
+| `Ctrl+T` | Etiquetas |
+| `Ctrl+K` o `Ctrl+P` | Paleta de órdenes |
+| `Ctrl+F` | Filtrar (o simplemente escribir) |
+| `Ctrl+L` | Escribir la ruta |
+| `Ctrl+H` | Archivos ocultos |
+| `Ctrl+1` / `Ctrl+2` | Lista / rejilla |
+| `Ctrl+D` | Añadir a favoritos |
+| `Ctrl+=` / `Ctrl+U` | Misma carpeta en los dos paneles / intercambiarlos |
+| `Ctrl+Mayús+C` | Copiar la ruta |
+| `Ctrl+Mayús+S` | Nuevo servidor SFTP |
+| `Ctrl+Mayús+M` | Conectar unidad de red |
+| `Ctrl+Alt+1/2/3` | Archivos / escáner / MQTT |
+| `Alt+←` `Alt+→` `Alt+↑` `Retroceso` | Atrás, adelante, subir |
+| Botones laterales del ratón | Atrás y adelante |
+| `Ctrl+N` / `Ctrl+W` | Nueva ventana / cerrar |
+
+---
+
+## Dónde guarda las cosas
+
+| Archivo | Contenido |
+|---------|-----------|
+| `~/.config/teseo/estado.toml` | Carpetas de los paneles, vista, favoritos |
+| `~/.config/teseo/etiquetas.toml` | Etiquetas, sus colores y a qué rutas van |
+| `~/.config/teseo/servidores.toml` | Servidores SFTP (sin contraseñas) |
+| `~/.config/teseo/red.toml` | Lugares de red guardados (sin contraseñas) |
+| `~/.config/teseo/mqtt.toml` | Brokers y panel de MQTT |
+| `~/.config/teseo/estilo.css` | Si existe, sustituye al estilo de serie |
+| `~/.cache/teseo/` | Archivos remotos bajados para la vista rápida |
+
+Todos se escriben con permisos `0600`.
+
+---
+
+## Cómo funciona
+
+- **Interfaz**: GTK 4 con `ListView`/`GridView` sobre un único modelo con selección múltiple, así que miles de archivos se desplazan sin esfuerzo. Las carpetas se leen en un hilo aparte y una carga que llega tarde se descarta.
+- **Animaciones**: transiciones CSS de GTK (entrada de carpetas, tarjetas, diálogos y vista rápida con un pequeño rebote) y animaciones propias con `add_tick_callback` (divisor de la pantalla partida, radar y mapa del escáner). En reposo no se redibuja nada.
+- **Diálogos**: se dibujan dentro de la propia ventana como tarjetas de cristal, sin ventanas nuevas que Hyprland tenga que colocar.
+- **SFTP**: `russh` y `russh-sftp` en Rust puro sobre un runtime de tokio propio; la interfaz espera los resultados sin bloquearse.
+- **Red**: `GMountOperation` de GIO para montar y pedir credenciales; lo montado se recorre por su ruta FUSE en `/run/user/<uid>/gvfs`.
+- **Llavero**: Secret Service por D-Bus directamente con GIO.
+- **Vista rápida**: `syntect` para el resaltado, `pdftoppm` para los PDF, `7z`/`tar` para los comprimidos, `GtkVideo` para el multimedia.
+
+---
+
+## Estructura del código
+
+| Archivo | Qué hace |
+|---------|----------|
+| `main.rs` | Ventana, barra lateral, acciones, atajos, menús, portapapeles, paleta de órdenes |
+| `panel.rs` | Un panel: migas, lista/rejilla, filtro y búsqueda, arrastrar y soltar, miniaturas |
+| `archivos.rs` | Modelo de archivo, orden natural, formatos, copias y borrados locales |
+| `trabajos.rs` | Copias y movimientos en segundo plano entre local y SFTP, con su tarjeta |
+| `vistarapida.rs` | Vista rápida |
+| `etiquetas.rs` | Etiquetas de colores y su menú |
+| `remoto.rs` | Cliente SFTP |
+| `known_hosts.rs` | Comprobación de `~/.ssh/known_hosts` con las reglas de OpenSSH |
+| `servidores.rs` | Alta de servidores, contraseñas y conexión |
+| `red.rs` | Unidades de red con GVfs |
+| `config.rs` | Configuración y llavero |
+| `escaner.rs` | Escáner de red |
+| `mqtt.rs`, `mqtt/` | Cliente MQTT: brokers, explorador, gráfica, panel y publicación |
+| `ui.rs` | Avisos, diálogos de cristal y ayudantes |
+| `estilo.css` | El cristal |
+
+---
+
+## Pruebas
+
+```bash
+cargo test --release
+```
+
+Incluyen una prueba de extremo a extremo de SFTP contra un servidor SSH de prueba en memoria (huella nueva, contraseña errónea, subir y bajar árboles, renombrar, borrar), las copias locales y el motor del escáner.
+
+Para revisar la interfaz sin ratón, `TESEO_PRUEBA` ejecuta pasos al arrancar, uno cada 0,9 s:
+
+```bash
+TESEO_PRUEBA="partir;ir:~/Imágenes;rejilla;sel:foto.jpg;vista-rapida" teseo
+```
+
+Pasos: el nombre de cualquier acción (`partir`, `rejilla`, `paleta`, `conectar-red`…), `ir:<ruta>`, `sel:<nombre>`, `panel:<0|1>`, `filtro:<texto>`, `siguiente` (en la vista rápida) y `mqtt:<broker>:<explorador|panel|publicar>`.
+
+---
+
+## Solución de problemas
+
+**`SUPER+E` sigue abriendo Nautilus.** Comprueba `grep fileManager ~/.config/hypr/hyprland.conf` y recarga con `hyprctl reload`.
+
+**No se pueden montar unidades de red.** Falta `gvfs-backends` o `gvfs-fuse`. Sin `gvfs-fuse` se monta pero no hay ruta local que abrir.
+
+**Las contraseñas no se recuerdan entre sesiones.** El llavero de GNOME no está desbloqueado; Teseo las guarda entonces en `~/.config/teseo/claves.toml`.
+
+**El escáner no ofrece todas las opciones.** Instala `nmap`. Las opciones de sistema operativo, SYN y UDP piden la contraseña de administrador con `pkexec`.
+
+**«La clave del servidor ha CAMBIADO».** Si sabes que el servidor se reinstaló, borra su línea de `~/.ssh/known_hosts` (Teseo te dice cuál) y vuelve a conectar.
+
+---
+
+## Autor
+
+**Rafael Salas**
+
+---
+
+## Licencia
+
+Distribuido bajo la licencia MIT. Consulta el archivo [LICENSE](LICENSE).

@@ -1,0 +1,388 @@
+/* ─────────────────────────────────────────────────────────────────────
+   Teseo · estilo "liquid glass"
+   El desenfoque real lo hace Hyprland: la ventana es translúcida y
+   encima van tarjetas de vidrio con brillo especular y sombra suave.
+   Copia este archivo a ~/.config/teseo/estilo.css para personalizarlo.
+   ───────────────────────────────────────────────────────────────────── */
+
+@define-color glass_bg      rgba(28, 24, 40, 0.38);
+@define-color glass_hi      rgba(255, 255, 255, 0.16);
+@define-color glass_lo      rgba(255, 255, 255, 0.03);
+@define-color glass_edge    rgba(255, 255, 255, 0.16);
+@define-color text          #e6e3f5;
+@define-color dim           rgba(230, 227, 245, 0.45);
+@define-color lavender      #b4befe;
+@define-color mauve         #cba6f7;
+@define-color blue          #89b4fa;
+@define-color sky           #89dceb;
+@define-color teal          #94e2d5;
+@define-color green         #a6e3a1;
+@define-color yellow        #f9e2af;
+@define-color peach         #fab387;
+@define-color red           #f38ba8;
+@define-color window_bg     rgba(20, 18, 30, 0.76);
+
+* {
+  font-family: "JetBrains Mono", "MesloLGS NF", monospace;
+  font-size: 12.5px;
+  color: @text;
+  -gtk-secondary-caret-color: @mauve;
+}
+selection { background-color: rgba(203, 166, 247, 0.35); }
+
+window.teseo, window.teseo-dialogo {
+  background-color: @window_bg;
+  border-radius: 12px;
+}
+window.teseo-dialogo { background-color: rgba(24, 21, 36, 0.82); }
+.nf { font-family: "MesloLGS NF", "JetBrains Mono"; }
+
+/* ── Vidrio ── */
+.vidrio {
+  border-radius: 16px;
+  border: 1px solid @glass_edge;
+  background-image: linear-gradient(180deg, @glass_hi 0%, @glass_lo 45%, rgba(255,255,255,0) 55%, rgba(255,255,255,0.04) 100%);
+  background-color: @glass_bg;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.26),
+    inset 0 -1px 0 rgba(0,0,0,0.22),
+    inset 0 0 12px rgba(255,255,255,0.04),
+    0 6px 18px rgba(0,0,0,0.30);
+}
+.vidrio-suave {
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background-color: rgba(255,255,255,0.035);
+}
+
+/* ── Barra superior ── */
+.cabecera { padding: 8px 10px 4px 10px; }
+.cabecera .marca { font-weight: 800; letter-spacing: 2px; color: @mauve; margin: 0 6px 0 4px; }
+.cabecera .marca-hilo { color: @lavender; }
+
+button.boton, menubutton.boton > button {
+  background: none;
+  border: none;
+  box-shadow: none;
+  min-height: 0;
+  min-width: 0;
+  padding: 5px 9px;
+  border-radius: 10px;
+  transition: background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+button.boton:hover, menubutton.boton > button:hover {
+  background-color: rgba(255,255,255,0.10);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18);
+}
+button.boton:active { transform: scale(0.94); background-color: rgba(255,255,255,0.16); }
+button.boton:disabled label { color: rgba(230,227,245,0.22); }
+button.boton.activo, togglebutton.boton:checked {
+  background-image: linear-gradient(135deg, rgba(203,166,247,0.30), rgba(137,180,250,0.22));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.30), 0 0 12px rgba(203,166,247,0.25);
+}
+togglebutton.boton { background: none; border: none; box-shadow: none; padding: 5px 9px; border-radius: 10px; min-height: 0; transition: all 160ms ease; }
+togglebutton.boton:hover { background-color: rgba(255,255,255,0.10); }
+.boton .nf { font-size: 14px; }
+
+button.primario {
+  background-image: linear-gradient(135deg, rgba(203,166,247,0.95), rgba(180,190,254,0.85));
+  border: none;
+  border-radius: 11px;
+  padding: 7px 18px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 3px 12px rgba(180,160,255,0.35);
+  transition: all 160ms ease;
+}
+button.primario label { color: #1e1b2e; font-weight: 800; }
+button.primario:hover { box-shadow: inset 0 1px 0 rgba(255,255,255,0.65), 0 4px 18px rgba(180,160,255,0.55); }
+button.primario:active { transform: scale(0.96); }
+button.peligro { background-image: linear-gradient(135deg, rgba(243,139,168,0.95), rgba(250,179,135,0.85)); }
+button.secundario {
+  background-color: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 11px;
+  padding: 7px 16px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+  transition: all 160ms ease;
+}
+button.secundario:hover { background-color: rgba(255,255,255,0.13); }
+
+entry, .campo {
+  background-color: rgba(0,0,0,0.20);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 10px;
+  padding: 4px 10px;
+  min-height: 26px;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.25);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+entry, entry:focus-within, entry:focus, entry > text:focus { outline: none; outline-color: transparent; }
+entry:focus-within {
+  border-color: rgba(203,166,247,0.65);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.25), 0 0 0 3px rgba(203,166,247,0.16);
+}
+entry image { color: @dim; }
+
+/* Migas de pan */
+.migas { padding: 2px 4px; border-radius: 11px; background-color: rgba(0,0,0,0.16); border: 1px solid rgba(255,255,255,0.06); }
+.migas button.miga {
+  background: none; border: none; box-shadow: none; min-height: 0;
+  padding: 3px 8px; border-radius: 8px; transition: all 140ms ease;
+}
+.migas button.miga label { color: @dim; }
+.migas button.miga:hover { background-color: rgba(255,255,255,0.09); }
+.migas button.miga:hover label { color: @text; }
+.migas button.miga.ultima label { color: @text; font-weight: 700; }
+.migas .sep { color: rgba(230,227,245,0.25); }
+.migas .esquema { color: @teal; font-weight: 700; }
+
+/* ── Barra lateral ── */
+.lateral { padding: 8px 6px 8px 10px; }
+.lateral scrolledwindow, .lateral viewport { background: transparent; }
+.seccion {
+  color: @dim; font-size: 10.5px; font-weight: 700; letter-spacing: 1.5px;
+  margin: 12px 8px 4px 10px;
+}
+button.lugar {
+  background: none; border: none; box-shadow: none; min-height: 0;
+  padding: 6px 10px; border-radius: 10px;
+  transition: background-color 160ms ease, padding 200ms cubic-bezier(.2,.9,.3,1.3);
+}
+button.lugar:hover { background-color: rgba(255,255,255,0.08); padding-left: 14px; }
+button.lugar.actual {
+  background-image: linear-gradient(90deg, rgba(203,166,247,0.26), rgba(203,166,247,0.04));
+  box-shadow: inset 2px 0 0 @mauve;
+}
+button.lugar .icono { font-family: "MesloLGS NF"; font-size: 14px; min-width: 20px; }
+button.lugar .nombre { font-weight: 600; }
+button.lugar .extra { color: @dim; font-size: 10.5px; }
+.uso { min-height: 3px; border-radius: 2px; margin-top: 3px; }
+.uso trough { min-height: 3px; border-radius: 2px; background-color: rgba(255,255,255,0.08); }
+.uso progress { min-height: 3px; border-radius: 2px; background-image: linear-gradient(90deg, @teal, @blue); }
+.uso.lleno progress { background-image: linear-gradient(90deg, @peach, @red); }
+.punto { min-width: 10px; min-height: 10px; border-radius: 6px; }
+button.mini { padding: 2px 6px; min-height: 0; min-width: 0; border-radius: 8px; background: none; border: none; box-shadow: none; }
+button.mini:hover { background-color: rgba(255,255,255,0.12); }
+button.mini label { color: @dim; }
+button.mini:hover label { color: @text; }
+
+/* ── Paneles de archivos ── */
+.panel {
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background-color: rgba(255,255,255,0.025);
+  transition: border-color 220ms ease, box-shadow 220ms ease, background-color 220ms ease;
+}
+.panel.activo {
+  border-color: rgba(203,166,247,0.40);
+  background-color: rgba(255,255,255,0.045);
+  box-shadow: 0 0 0 1px rgba(203,166,247,0.10), 0 8px 26px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.10);
+}
+.panel .barra { padding: 6px 6px 4px 6px; }
+.panel .pie { padding: 4px 12px 7px 12px; }
+.panel .pie label { color: @dim; font-size: 11px; }
+.panel .pie .remoto { color: @teal; }
+.panel listview, .panel gridview, .panel scrolledwindow, .panel viewport { background: transparent; }
+.panel.cargando .contenido { opacity: 0.35; }
+
+.contenido { transition: opacity 180ms ease, transform 260ms cubic-bezier(.2,.9,.25,1); }
+.contenido.entrando { opacity: 0; transform: translateX(14px); }
+.contenido.entrando-atras { opacity: 0; transform: translateX(-14px); }
+
+/* cabecera de columnas */
+.columnas { padding: 2px 14px 4px 14px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.columnas button { background: none; border: none; box-shadow: none; min-height: 0; padding: 1px 4px; border-radius: 6px; }
+.columnas button label { color: @dim; font-size: 10.5px; font-weight: 700; letter-spacing: 1px; }
+.columnas button:hover label { color: @text; }
+.columnas button.orden label { color: @mauve; }
+
+listview.lista > row {
+  padding: 0; margin: 1px 6px; border-radius: 9px;
+  transition: background-color 120ms ease;
+}
+listview.lista > row:hover { background-color: rgba(255,255,255,0.06); }
+listview.lista > row:selected {
+  background-color: transparent;
+  background-image: linear-gradient(90deg, rgba(203,166,247,0.30), rgba(137,180,250,0.16));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+}
+.panel:not(.activo) listview.lista > row:selected { background-image: linear-gradient(90deg, rgba(203,166,247,0.14), rgba(137,180,250,0.06)); }
+.fila { padding: 4px 8px; }
+.fila .nombre { font-weight: 600; }
+.fila .meta { color: @dim; font-size: 11px; font-variant-numeric: tabular-nums; }
+.fila .oculto { opacity: 0.55; }
+.fila .enlace { color: @sky; }
+.marca-etiqueta { min-width: 3px; border-radius: 2px; margin: 4px 0; }
+
+gridview.rejilla > child {
+  padding: 6px; margin: 3px; border-radius: 14px;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+gridview.rejilla > child:hover { background-color: rgba(255,255,255,0.06); }
+gridview.rejilla > child:selected {
+  background-color: transparent;
+  background-image: linear-gradient(160deg, rgba(203,166,247,0.30), rgba(137,180,250,0.14));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 4px 14px rgba(0,0,0,0.25);
+}
+.celda .nombre { font-size: 11.5px; font-weight: 600; }
+.celda picture.miniatura { border-radius: 8px; }
+.celda .etiquetas { margin-top: 2px; }
+
+.vacio label { color: @dim; }
+.vacio .grande { font-family: "MesloLGS NF"; font-size: 54px; color: rgba(203,166,247,0.35); }
+
+/* filtro */
+.filtro { margin: 0 6px 4px 6px; }
+
+/* ── Divisor ── */
+paned > separator { min-width: 8px; min-height: 8px; background: transparent; }
+
+/* ── Vista rápida ── */
+.vr-fondo { background-color: rgba(8, 6, 14, 0.0); transition: background-color 220ms ease; }
+.vr-fondo.visible { background-color: rgba(8, 6, 14, 0.45); }
+.vr-tarjeta {
+  border-radius: 22px;
+  border: 1px solid rgba(255,255,255,0.18);
+  background-color: rgba(26, 22, 38, 0.80);
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.01) 30%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.30), 0 24px 70px rgba(0,0,0,0.55);
+  opacity: 0;
+  transform: scale(0.90) translateY(18px);
+  transition: opacity 200ms ease, transform 320ms cubic-bezier(.18,1.25,.4,1);
+}
+.vr-tarjeta.visible { opacity: 1; transform: none; }
+.vr-cab { padding: 12px 14px 8px 18px; }
+.vr-cab .titulo { font-size: 15px; font-weight: 800; }
+.vr-cab .sub { color: @dim; font-size: 11px; }
+.vr-cuerpo { padding: 0 16px 16px 16px; }
+.vr-codigo, .vr-codigo text {
+  background: transparent;
+  font-family: "JetBrains Mono", monospace; font-size: 12px;
+}
+.vr-codigo-marco { border-radius: 14px; background-color: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.06); padding: 10px 4px; }
+.vr-lineas { color: rgba(230,227,245,0.25); font-family: "JetBrains Mono", monospace; font-size: 12px; padding: 0 10px 0 8px; }
+.vr-icono { opacity: 0.92; }
+.vr-dato .k { color: @dim; }
+.vr-dato .v { font-weight: 700; }
+.vr-pagina { border-radius: 6px; box-shadow: 0 6px 22px rgba(0,0,0,0.45); margin: 6px; }
+.vr-nav { color: @dim; font-size: 11px; }
+
+/* ── Trabajos (copias, subidas…) ── */
+.trabajos { margin: 0 16px 16px 0; }
+.trabajo { padding: 10px 14px; min-width: 330px; }
+.trabajo .titulo { font-weight: 700; }
+.trabajo .sub { color: @dim; font-size: 11px; }
+.trabajo progressbar trough { min-height: 5px; border-radius: 3px; background-color: rgba(255,255,255,0.08); }
+.trabajo progressbar progress { min-height: 5px; border-radius: 3px; background-image: linear-gradient(90deg, @mauve, @blue, @teal); }
+.trabajo.hecho progressbar progress { background-image: linear-gradient(90deg, @green, @teal); }
+.trabajo.error progressbar progress { background-image: linear-gradient(90deg, @red, @peach); }
+
+/* Aviso flotante */
+.aviso { padding: 9px 16px; margin-bottom: 18px; }
+.aviso.error { border-color: rgba(243,139,168,0.5); }
+.aviso label { font-weight: 600; }
+
+/* ── Ventanas emergentes de cristal ── */
+popover.cristal, popover.cristal > contents {
+  background: transparent; border: none; box-shadow: none; padding: 0;
+}
+popover.cristal > contents > * {
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,0.16);
+  background-color: rgba(28, 24, 42, 0.92);
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.0) 40%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.26), 0 12px 36px rgba(0,0,0,0.45);
+  padding: 10px;
+}
+popover.menu > contents {
+  border-radius: 14px;
+  border: 1px solid rgba(255,255,255,0.14);
+  background-color: rgba(28, 24, 42, 0.94);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 12px 36px rgba(0,0,0,0.45);
+  padding: 6px;
+}
+popover.menu modelbutton { border-radius: 8px; padding: 5px 10px; min-height: 0; transition: background-color 120ms ease; }
+popover.menu modelbutton:hover { background-color: rgba(203,166,247,0.20); }
+popover.menu separator { background-color: rgba(255,255,255,0.07); margin: 4px 6px; }
+popover.menu accelerator { color: @dim; }
+tooltip { border-radius: 9px; background-color: rgba(28,24,42,0.94); border: 1px solid rgba(255,255,255,0.12); }
+
+.titulo-dialogo { font-size: 17px; font-weight: 800; }
+.sub-dialogo { color: @dim; }
+.etiqueta-campo { color: @dim; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+
+/* Tarjetas de protocolo / opciones */
+button.tarjeta {
+  background-color: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+  transition: all 200ms cubic-bezier(.2,.9,.3,1.3);
+}
+button.tarjeta:hover { background-color: rgba(255,255,255,0.08); transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 6px 16px rgba(0,0,0,0.25); }
+button.tarjeta.elegida {
+  border-color: rgba(203,166,247,0.6);
+  background-image: linear-gradient(160deg, rgba(203,166,247,0.28), rgba(137,180,250,0.10));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 0 18px rgba(203,166,247,0.25);
+}
+button.tarjeta .icono { font-family: "MesloLGS NF"; font-size: 22px; }
+button.tarjeta .nombre { font-weight: 800; }
+button.tarjeta .desc { color: @dim; font-size: 10.5px; }
+
+/* Etiquetas */
+button.etq {
+  background: none; border: none; box-shadow: none; min-height: 0;
+  padding: 5px 8px; border-radius: 9px; transition: background-color 140ms ease;
+}
+button.etq:hover { background-color: rgba(255,255,255,0.08); }
+.etq-circulo { min-width: 14px; min-height: 14px; border-radius: 8px; transition: transform 200ms cubic-bezier(.2,.9,.3,1.6); }
+button.etq.puesta .etq-circulo { transform: scale(1.25); }
+button.etq .check { color: @green; }
+
+/* Paleta de órdenes */
+.paleta { padding: 10px; min-width: 560px; }
+.paleta entry { font-size: 15px; min-height: 36px; }
+list.paleta, .paleta scrolledwindow { background: transparent; }
+list.paleta > row { border-radius: 9px; padding: 6px 10px; transition: background-color 120ms ease; }
+list.paleta > row:hover { background-color: rgba(255,255,255,0.06); }
+list.paleta > row:selected { background-color: transparent; background-image: linear-gradient(90deg, rgba(203,166,247,0.32), rgba(137,180,250,0.12)); box-shadow: inset 2px 0 0 @mauve; }
+list.paleta > row:selected label { color: @text; }
+.paleta .atajo { color: @dim; font-size: 11px; }
+
+/* Interruptor */
+switch { border-radius: 14px; background-color: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.12); }
+switch:checked { background-image: linear-gradient(135deg, rgba(203,166,247,0.9), rgba(137,180,250,0.8)); }
+switch slider { border-radius: 12px; background-color: #f5f3ff; box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+
+scrollbar { background: transparent; }
+scrollbar slider { background-color: rgba(255,255,255,0.18); border-radius: 6px; min-width: 5px; min-height: 5px; }
+scrollbar slider:hover { background-color: rgba(203,166,247,0.5); }
+
+stackswitcher button, .pestanas button { padding: 4px 12px; }
+checkbutton check { border-radius: 6px; }
+
+/* Sin el azul del tema por debajo de los degradados */
+listview > row:selected, gridview > child:selected { color: @text; }
+listview:focus-visible > row:focus-visible, gridview > child:focus-visible { outline: 1px solid rgba(203,166,247,0.45); outline-offset: -1px; }
+
+/* Interruptor de cristal (el mismo que la barra) */
+switch.glass-switch {
+  min-width: 46px; min-height: 26px; border-radius: 99px;
+  border: 1px solid rgba(255,255,255,0.16);
+  background-color: rgba(255,255,255,0.12);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.35);
+  transition: all 250ms ease;
+}
+switch.glass-switch:checked {
+  background-image: linear-gradient(90deg, #89b4fa, #cba6f7);
+  border-color: rgba(255,255,255,0.35);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 0 12px rgba(137,180,250,0.45);
+}
+switch.glass-switch slider {
+  min-width: 22px; min-height: 22px; margin: 1px; border-radius: 99px;
+  border: 1px solid rgba(255,255,255,0.6);
+  background-color: rgba(255,255,255,0.85);
+  background-image: linear-gradient(180deg, #ffffff, rgba(235,235,245,0.9));
+  box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+}
+switch.glass-switch image { opacity: 0; }

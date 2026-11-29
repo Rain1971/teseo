@@ -114,6 +114,26 @@ Lugares, favoritos (`Ctrl+D`; clic derecho para quitarlos), dispositivos con su 
 
 ## Compilación e instalación
 
+### Paquete .deb (Debian, Ubuntu y derivadas)
+
+Descarga `teseo_<versión>_amd64.deb` de la página de [Releases](https://github.com/Rain1971/teseo/releases) e instálalo:
+
+```bash
+sudo apt install ./teseo_0.1.0_amd64.deb
+```
+
+Instala `/usr/bin/teseo` y su entrada de escritorio. Para que sea el navegador predeterminado de carpetas y se abra con `SUPER+E`:
+
+```bash
+xdg-mime default teseo.desktop inode/directory
+```
+
+y en `~/.config/hypr/hyprland.conf`: `$fileManager = teseo`.
+
+Para generar el paquete desde el código: `./empaquetado/deb.sh` (queda en `target/debian/`).
+
+### Desde el código
+
 ```bash
 ./instalar.sh
 ```

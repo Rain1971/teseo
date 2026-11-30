@@ -107,6 +107,14 @@ Qué ocupa espacio, a la vista:
 - Al lado, el resumen (total, archivos, carpetas y tiempo) y tres pestañas: **Carpetas** (con los archivos sueltos de la carpeta), **Grandes** (los archivos más grandes; un clic los muestra en su carpeta) y **Tipos**, con un gráfico de anillo por extensión.
 - No cruza a otros discos montados dentro, cuenta lo que ocupa de verdad en el disco y los enlaces duros una sola vez.
 
+### Papelera
+Como la de Nautilus, y compatible con ella (la misma papelera de freedesktop.org que usan GNOME, KDE y `gio trash`):
+- **Papelera** en la barra lateral muestra todo lo borrado con su **nombre original**, la **fecha de borrado** y, al pasar el ratón, **dónde estaba**. Incluye las papeleras de los discos montados.
+- **Restaurar** (botón junto al título o menú contextual) lo devuelve a su carpeta; si esa carpeta ya no existe la vuelve a crear y si ya hay algo con ese nombre no lo pisa.
+- Dentro de la papelera, `Supr` (o **Borrar para siempre…**) elimina lo seleccionado definitivamente, con confirmación.
+- **Vaciar papelera…** lo borra todo, también desde la paleta de órdenes.
+- Soltar archivos sobre la Papelera de la barra lateral (o sobre su vista) los manda a ella.
+
 ### Barra lateral
 Lugares, favoritos (`Ctrl+D`; clic derecho para quitarlos), dispositivos con su espacio libre, red, servidores, etiquetas y herramientas. Clic central abre el lugar en el otro panel; soltar archivos sobre un lugar los copia allí. Se oculta con `F9`.
 
@@ -139,7 +147,7 @@ El efecto cristal necesita que el compositor desenfoque lo que hay detrás de la
 Descarga `teseo_<versión>_amd64.deb` de la página de [Releases](https://github.com/Rain1971/teseo/releases) e instálalo:
 
 ```bash
-sudo apt install ./teseo_0.2.4_amd64.deb
+sudo apt install ./teseo_0.2.5_amd64.deb
 ```
 
 Instala `/usr/bin/teseo` y su entrada de escritorio. Para que sea el navegador predeterminado de carpetas y se abra con `SUPER+E`:
@@ -180,7 +188,7 @@ xdg-mime default org.gnome.Nautilus.desktop inode/directory
 | `F4` | Terminal aquí |
 | `F7` o `Ctrl+Mayús+N` | Nueva carpeta |
 | `F9` | Barra lateral |
-| `Supr` / `Mayús+Supr` | Papelera / borrar definitivamente |
+| `Supr` / `Mayús+Supr` | Papelera / borrar definitivamente (dentro de la papelera, `Supr` ya borra para siempre) |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copiar / cortar / pegar (también con otras aplicaciones) |
 | `Ctrl+T` | Etiquetas |
 | `Ctrl+K` o `Ctrl+P` | Paleta de órdenes |
@@ -239,6 +247,7 @@ Todos se escriben con permisos `0600`.
 | `trabajos.rs` | Copias y movimientos en segundo plano entre local y SFTP, con su tarjeta |
 | `vistarapida.rs` | Vista rápida |
 | `etiquetas.rs` | Etiquetas de colores y su menú |
+| `papelera.rs` | Papelera de freedesktop.org: listar, restaurar, borrar y vaciar |
 | `remoto.rs` | Cliente SFTP |
 | `known_hosts.rs` | Comprobación de `~/.ssh/known_hosts` con las reglas de OpenSSH |
 | `servidores.rs` | Alta de servidores, contraseñas y conexión |

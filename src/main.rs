@@ -12,6 +12,7 @@ mod etiquetas;
 mod known_hosts;
 mod mqtt;
 mod panel;
+mod papelera;
 mod red;
 mod remoto;
 mod servidores;
@@ -659,10 +660,7 @@ impl Ventana {
                 l.append(&self.lugar("\u{f121}", "#94e2d5", extra, p));
             }
         }
-        let papelera = glib::user_data_dir().join("Trash").join("files");
-        if papelera.is_dir() {
-            l.append(&self.lugar("\u{f1f8}", "#9399b2", "Papelera", papelera));
-        }
+        l.append(&self.lugar_papelera());
 
         let favs = self.estado.borrow().favoritos.clone();
         if !favs.is_empty() {
@@ -849,6 +847,72 @@ impl Ventana {
         b
     }
 
+    /// La papelera en la barra lateral: abre su vista y, al soltar archivos encima,
+    /// los manda a ella.
+    fn lugar_papelera(&self) -> gtk::Button {
+        let b = self.boton_lateral("\u{f1f8}", "#9399b2", "Papelera", "");
+        let w = self.yo.clone();
+        b.connect_clicked(move |_| {
+            if let Some(v) = w.upgrade() {
+                v.poner_modo("archivos");
+                v.panel().ir(Ubic::Papelera);
+            }
+        });
+        let gc = gtk::GestureClick::builder().button(2).build();
+        let w = self.yo.clone();
+        gc.connect_pressed(move |_, _, _, _| {
+            if let Some(v) = w.upgrade() {
+                if !v.dividido.get() {
+                    v.partir(true, true);
+                }
+                v.otro().ir(Ubic::Papelera);
+            }
+        });
+        b.add_controller(gc);
+        let dt = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::MOVE | gdk::DragAction::COPY);
+        let w = self.yo.clone();
+        dt.connect_drop(move |_, v, _, _| {
+            let Ok(fl) = v.get::<gdk::FileList>() else { return false };
+            let rutas: Vec<String> = fl.files().iter().filter_map(|f| f.path()).map(|p| p.to_string_lossy().into_owned()).collect();
+            if let Some(v) = w.upgrade() {
+                v.a_la_papelera(&rutas);
+            }
+            true
+        });
+        b.add_controller(dt);
+        self.lugares.borrow_mut().push(("papelera".into(), b.clone()));
+        b
+    }
+
+    /// Manda rutas locales a la papelera y recarga los paneles.
+    fn a_la_papelera(&self, rutas: &[String]) {
+        if rutas.is_empty() {
+            return;
+        }
+        let mut fallos = 0;
+        for r in rutas {
+            if papelera::esta_en_papelera(Path::new(r)) {
+                continue;
+            }
+            if archivos::a_papelera(Path::new(r)).is_err() {
+                fallos += 1;
+            }
+        }
+        let que = if rutas.len() == 1 {
+            format!("«{}»", Path::new(&rutas[0]).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+        } else {
+            format!("{} elementos", rutas.len())
+        };
+        if fallos > 0 {
+            ui::aviso_error(&format!("{fallos} no se pudieron mandar a la papelera (Mayús+Supr para borrarlos)"));
+        } else {
+            ui::aviso(&format!("{que} a la papelera"));
+        }
+        for p in &self.paneles {
+            p.recargar();
+        }
+    }
+
     fn lugar(&self, glifo: &str, color: &str, nombre: &str, ruta: PathBuf) -> gtk::Button {
         let b = self.boton_lateral(glifo, color, nombre, "");
         self.enlazar_lugar(&b, ruta);
@@ -951,6 +1015,7 @@ impl Ventana {
         let clave = match self.panel().ubic() {
             Ubic::Local(p) => p.to_string_lossy().into_owned(),
             Ubic::Etiqueta(n) => format!("etq:{n}"),
+            Ubic::Papelera => "papelera".into(),
             Ubic::Remota(..) => String::new(),
         };
         for (k, b) in self.lugares.borrow().iter() {
@@ -1018,6 +1083,9 @@ impl Ventana {
         self.accion_archivos("mover-otro", |v| v.al_otro(Tipo::Mover));
         self.accion_archivos("renombrar", |v| v.renombrar());
         self.accion_archivos("papelera", |v| v.borrar(false));
+        self.accion_archivos("restaurar", |v| v.panel().restaurar_seleccion());
+        self.accion_archivos("vaciar-papelera", |v| v.panel().vaciar_papelera());
+        self.accion_archivos("ver-papelera", |v| v.panel().ir(Ubic::Papelera));
         self.accion_archivos("borrar", |v| v.borrar(true));
         self.accion_archivos("nueva-carpeta", |v| v.nueva_carpeta(true));
         self.accion_archivos("nuevo-archivo", |v| v.nueva_carpeta(false));
@@ -1098,6 +1166,7 @@ impl Ventana {
                     return;
                 }
                 Ubic::Etiqueta(_) => archivos::casa(),
+                Ubic::Papelera => papelera::de_casa(),
             };
             if archivos::abrir_terminal(Some(&d), &[]).is_none() {
                 ui::aviso_error("No hay ningún terminal instalado");
@@ -1310,6 +1379,10 @@ impl Ventana {
 
     fn renombrar(&self) {
         let p = self.panel().clone();
+        if matches!(p.ubic(), Ubic::Papelera) {
+            ui::aviso("Restaura el elemento para renombrarlo");
+            return;
+        }
         let sel = p.seleccionadas();
         if sel.len() > 1 {
             if sel.iter().any(|e| e.remota) {
@@ -1365,19 +1438,24 @@ impl Ventana {
         }
         let remoto_ = matches!(p.sitio(), Sitio::Remoto(_));
         let que = if sel.len() == 1 { format!("«{}»", sel[0].nombre) } else { format!("{} elementos", sel.len()) };
+        // Dentro de la papelera, borrar es para siempre (como en Nautilus).
+        if matches!(p.ubic(), Ubic::Papelera) {
+            let rutas: Vec<String> = sel.iter().map(|e| e.ruta.clone()).collect();
+            ui::confirmar(&format!("¿Borrar {que} para siempre?"), "Se quitará de la papelera. No se puede deshacer.", "Borrar", move || {
+                let (p2, rutas) = (p.clone(), rutas.clone());
+                glib::spawn_future_local(async move {
+                    let r = gio::spawn_blocking(move || rutas.iter().try_for_each(|r| papelera::borrar(Path::new(r)))).await.unwrap_or(Err("Error".into()));
+                    if let Err(e) = r {
+                        ui::aviso_error(&e);
+                    }
+                    p2.recargar();
+                });
+            });
+            return;
+        }
         if !definitivo && !remoto_ {
-            let mut fallos = 0;
-            for e in &sel {
-                if archivos::a_papelera(Path::new(&e.ruta)).is_err() {
-                    fallos += 1;
-                }
-            }
-            if fallos > 0 {
-                ui::aviso_error(&format!("{fallos} no se pudieron mandar a la papelera (Mayús+Supr para borrarlos)"));
-            } else {
-                ui::aviso(&format!("{que} a la papelera"));
-            }
-            p.recargar();
+            let rutas: Vec<String> = sel.iter().map(|e| e.ruta.clone()).collect();
+            self.a_la_papelera(&rutas);
             return;
         }
         let sub = if remoto_ { "Se borrará en el servidor. No se puede deshacer." } else { "No pasa por la papelera. No se puede deshacer." };
@@ -1644,6 +1722,8 @@ impl Ventana {
             ("Barra lateral", "F9", "lateral"),
             ("Nueva ventana", "Ctrl+N", "nueva-ventana"),
             ("Filtrar o buscar en subcarpetas", "Ctrl+F", "buscar"),
+            ("Ir a la papelera", "", "ver-papelera"),
+            ("Vaciar papelera…", "", "vaciar-papelera"),
         ]
         .iter()
         .map(|(a, b, c)| (a.to_string(), b.to_string(), format!("win.{c}")))
@@ -1777,6 +1857,7 @@ impl Ventana {
             Ubic::Local(p) => archivos::bonita(&p.to_string_lossy()),
             Ubic::Remota(c, r) => format!("{}:{}", c.srv.titulo(), r),
             Ubic::Etiqueta(n) => format!("Etiqueta {n}"),
+            Ubic::Papelera => "Papelera".into(),
         };
         self.win.set_title(Some(&format!("{t} — Teseo")));
     }
@@ -1910,7 +1991,15 @@ impl Anfitrion for Ventana {
             }
             s
         };
-        if sobre && !sel.is_empty() {
+        if matches!(p.ubic(), Ubic::Papelera) {
+            if sobre && !sel.is_empty() {
+                menu.append_section(None, &sec(&[("Restaurar", "win.restaurar")]));
+                menu.append_section(None, &sec(&[("Abrir", "win.abrir"), ("Vista rápida", "win.vista-rapida"), ("Copiar", "win.copiar")]));
+                menu.append_section(None, &sec(&[("Borrar para siempre…", "win.borrar")]));
+            }
+            menu.append_section(None, &sec(&[("Vaciar papelera…", "win.vaciar-papelera")]));
+            menu.append_section(None, &sec(&[("Seleccionar todo", "win.todo"), ("Recargar", "win.recargar")]));
+        } else if sobre && !sel.is_empty() {
             let s1 = sec(&[("Abrir", "win.abrir"), ("Vista rápida", "win.vista-rapida")]);
             if sel.len() == 1 && sel[0].dir {
                 s1.append(Some("Abrir en el otro panel"), Some("win.abrir-otro"));
@@ -1995,6 +2084,12 @@ impl Anfitrion for Ventana {
 
     fn soltar(&self, i: usize, origen: Sitio, rutas: Vec<String>, mover: bool) {
         let p = self.paneles[i].clone();
+        if matches!(p.ubic(), Ubic::Papelera) {
+            if matches!(origen, Sitio::Local) {
+                self.a_la_papelera(&rutas);
+            }
+            return;
+        }
         let Some(dest) = p.carpeta() else { return };
         // Soltar en la misma carpeta de la que salió: nada.
         if matches!((&origen, p.sitio()), (Sitio::Local, Sitio::Local)) && rutas.iter().all(|r| remoto::padre(r).as_deref() == Some(dest.as_str())) {

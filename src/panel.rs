@@ -14,6 +14,7 @@ use gtk::{gdk, gio, glib};
 
 use crate::archivos::{self, Entrada, Orden};
 use crate::etiquetas;
+use crate::papelera;
 use crate::remoto::{self, Conexion};
 use crate::trabajos::Sitio;
 use crate::ui;
@@ -23,6 +24,8 @@ pub enum Ubic {
     Local(PathBuf),
     Remota(Arc<Conexion>, String),
     Etiqueta(String),
+    /// La papelera (todas: la de casa y las de los discos montados).
+    Papelera,
 }
 
 impl Ubic {
@@ -31,6 +34,7 @@ impl Ubic {
             (Ubic::Local(a), Ubic::Local(b)) => a == b,
             (Ubic::Remota(c, a), Ubic::Remota(d, b)) => Arc::ptr_eq(c, d) && a == b,
             (Ubic::Etiqueta(a), Ubic::Etiqueta(b)) => a == b,
+            (Ubic::Papelera, Ubic::Papelera) => true,
             _ => false,
         }
     }
@@ -51,6 +55,12 @@ thread_local! {
     /// Filas y celdas creadas, para repintar sus etiquetas en el sitio: GTK
     /// reutiliza los elementos que no cambian y no los vuelve a enlazar.
     static ELEMENTOS: RefCell<Vec<glib::WeakRef<gtk::ListItem>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// En la papelera, de dónde viene cada cosa y cuándo se borró.
+fn papelera_ayuda(ruta: &str) -> Option<String> {
+    let p = Path::new(ruta);
+    if papelera::esta_en_papelera(p) { papelera::descripcion(p) } else { None }
 }
 
 fn recordar_elemento(item: &gtk::ListItem) {
@@ -632,7 +642,7 @@ impl Panel {
         match &*self.ubic.borrow() {
             Ubic::Local(p) => Some(p.to_string_lossy().into_owned()),
             Ubic::Remota(_, r) => Some(r.clone()),
-            Ubic::Etiqueta(_) => None,
+            Ubic::Etiqueta(_) | Ubic::Papelera => None,
         }
     }
 
@@ -697,7 +707,7 @@ impl Panel {
                     None => return,
                 }
             }
-            Ubic::Etiqueta(_) => return,
+            Ubic::Etiqueta(_) | Ubic::Papelera => return,
         };
         self.ir(nueva);
         // Al subir, queda seleccionada la carpeta de la que venimos.
@@ -709,6 +719,58 @@ impl Panel {
     pub fn recargar(&self) {
         let sel: Vec<String> = self.seleccionadas().into_iter().map(|e| e.nombre).collect();
         self.cargar_con(None, sel);
+    }
+
+    /// Devuelve a su sitio lo seleccionado en la papelera.
+    pub fn restaurar_seleccion(&self) {
+        if !matches!(self.ubic(), Ubic::Papelera) {
+            return;
+        }
+        let rutas = self.rutas_seleccionadas();
+        if rutas.is_empty() {
+            ui::aviso("Selecciona lo que quieras restaurar");
+            return;
+        }
+        let w = self.debil();
+        glib::spawn_future_local(async move {
+            let r = gio::spawn_blocking(move || rutas.iter().map(|r| papelera::restaurar(Path::new(r))).collect::<Vec<_>>()).await.unwrap_or_default();
+            let bien: Vec<&PathBuf> = r.iter().filter_map(|x| x.as_ref().ok()).collect();
+            let fallos: Vec<&String> = r.iter().filter_map(|x| x.as_ref().err()).collect();
+            if let Some(e) = fallos.first() {
+                ui::aviso_error(&format!("No se pudo restaurar: {e}"));
+            } else if bien.len() == 1 {
+                ui::aviso(&format!("Restaurado en {}", archivos::bonita(&bien[0].to_string_lossy())));
+            } else if !bien.is_empty() {
+                ui::aviso(&format!("{} elementos restaurados", bien.len()));
+            }
+            if let Some(p) = w.upgrade() {
+                p.recargar();
+            }
+        });
+    }
+
+    /// Vacía la papelera, tras confirmarlo.
+    pub fn vaciar_papelera(&self) {
+        let papeleras = papelera::carpetas();
+        let n = papelera::listar(&papeleras).len();
+        if n == 0 {
+            ui::aviso("La papelera ya está vacía");
+            return;
+        }
+        let que = if n == 1 { "el elemento".to_string() } else { format!("los {n} elementos") };
+        let w = self.debil();
+        ui::confirmar("¿Vaciar la papelera?", &format!("Se borrarán para siempre {que} de la papelera. No se puede deshacer."), "Vaciar", move || {
+            let (w, papeleras) = (w.clone(), papeleras.clone());
+            glib::spawn_future_local(async move {
+                match gio::spawn_blocking(move || papelera::vaciar(&papeleras)).await.unwrap_or(Err("Error".into())) {
+                    Ok(_) => ui::aviso("Papelera vaciada"),
+                    Err(e) => ui::aviso_error(&e),
+                }
+                if let Some(p) = w.upgrade() {
+                    p.recargar();
+                }
+            });
+        });
     }
 
     fn seleccionar_al_cargar(&self, nombres: Vec<String>) {
@@ -742,6 +804,8 @@ impl Panel {
         let ubic = self.ubic();
         let anim = anim.map(String::from);
         let raiz = self.raiz.clone();
+        // Las papeleras se buscan aquí: usa GIO (hilo principal).
+        let papeleras = if matches!(ubic, Ubic::Papelera) { papelera::carpetas() } else { Vec::new() };
         // Indicador de carga solo si tarda.
         let terminado = Rc::new(Cell::new(false));
         {
@@ -788,6 +852,7 @@ impl Panel {
                     .await
                     .unwrap_or_else(|_| Ok(Vec::new()))
                 }
+                Ubic::Papelera => gio::spawn_blocking(move || Ok(papelera::listar(&papeleras))).await.unwrap_or_else(|_| Ok(Vec::new())),
             };
             terminado.set(true);
             raiz.remove_css_class("cargando");
@@ -832,7 +897,7 @@ impl Panel {
             .entradas
             .borrow()
             .iter()
-            .filter(|e| self.ocultos.get() || !e.oculta() || matches!(&*self.ubic.borrow(), Ubic::Etiqueta(_)))
+            .filter(|e| self.ocultos.get() || !e.oculta() || matches!(&*self.ubic.borrow(), Ubic::Etiqueta(_) | Ubic::Papelera))
             .filter(|e| texto.is_empty() || normalizar(&e.nombre).contains(&texto))
             .cloned()
             .collect();
@@ -843,6 +908,7 @@ impl Panel {
             let (i, t) = match &*self.ubic.borrow() {
                 _ if !texto.is_empty() => ("\u{f002}", "Nada coincide con el filtro".to_string()),
                 Ubic::Etiqueta(n) => ("\u{f02b}", format!("Nada lleva la etiqueta «{n}» todavía.\nSelecciona algo y pulsa Ctrl+T.")),
+                Ubic::Papelera => ("\u{f1f8}", "La papelera está vacía".to_string()),
                 _ => ("\u{f07c}", "Carpeta vacía".to_string()),
             };
             self.vacio_icono.set_text(i);
@@ -977,7 +1043,7 @@ impl Panel {
         let t = match &*self.ubic.borrow() {
             Ubic::Local(p) => archivos::bonita(&p.to_string_lossy()),
             Ubic::Remota(_, r) => r.clone(),
-            Ubic::Etiqueta(_) => String::new(),
+            Ubic::Etiqueta(_) | Ubic::Papelera => String::new(),
         };
         self.ruta_entrada.set_text(&t);
         self.pila_ruta.set_visible_child_name("entrada");
@@ -1020,6 +1086,30 @@ impl Panel {
                 l.set_markup(&format!("<span foreground='{color}' font_family='MesloLGS NF'>\u{f02b}</span>  Etiqueta <b>{}</b>", ui::escapar(n)));
                 l.set_margin_start(8);
                 self.migas.append(&l);
+                return;
+            }
+            Ubic::Papelera => {
+                let l = ui::etiqueta("", "");
+                l.set_markup("<span font_family='MesloLGS NF'>\u{f1f8}</span>  <b>Papelera</b>");
+                l.set_margin_start(8);
+                l.set_margin_end(12);
+                self.migas.append(&l);
+                for (texto, vaciar) in [("\u{f0e2}  Restaurar", false), ("\u{f1f8}  Vaciar papelera…", true)] {
+                    let b = gtk::Button::with_label(texto);
+                    b.add_css_class("miga");
+                    b.add_css_class(if vaciar { "papelera-vaciar" } else { "papelera-restaurar" });
+                    if let Some(l) = b.child().and_downcast::<gtk::Label>() {
+                        l.add_css_class("nf");
+                    }
+                    b.set_focus_on_click(false);
+                    let w = self.debil();
+                    b.connect_clicked(move |_| {
+                        if let Some(p) = w.upgrade() {
+                            if vaciar { p.vaciar_papelera() } else { p.restaurar_seleccion() }
+                        }
+                    });
+                    self.migas.append(&b);
+                }
                 return;
             }
         }
@@ -1065,8 +1155,13 @@ impl Panel {
     /// Vigila la carpeta local para refrescar sola.
     fn vigilar(&self) {
         *self.monitor.borrow_mut() = None;
-        let Ubic::Local(p) = &*self.ubic.borrow() else { return };
-        let Ok(m) = gio::File::for_path(p).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else {
+        let p = match &*self.ubic.borrow() {
+            Ubic::Local(p) => p.clone(),
+            // En la papelera se vigila la información de la de casa: cambia con cada borrado.
+            Ubic::Papelera => papelera::de_casa().join("info"),
+            _ => return,
+        };
+        let Ok(m) = gio::File::for_path(&p).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else {
             return;
         };
         m.set_rate_limit(250);
@@ -1292,6 +1387,10 @@ impl Panel {
                 self.pie_der.set_text(&format!("\u{f023} sftp {}@{}", c.srv.usuario, c.srv.host));
             }
             Ubic::Etiqueta(_) => self.pie_der.set_text(""),
+            Ubic::Papelera => {
+                self.pie_der.remove_css_class("remoto");
+                self.pie_der.set_text("Supr borra para siempre");
+            }
         }
     }
 
@@ -1511,7 +1610,8 @@ fn fabrica_fila(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         tipo.set_text(&if e.dir { String::new() } else { e.extension() });
         f.tam.set_text(&if e.dir { "—".into() } else { archivos::tam_humano(e.tam) });
         f.fecha.set_text(&archivos::fecha_corta(e.mtime));
-        f.nombre.set_tooltip_text(if e.nombre.contains('/') { Some(&e.ruta) } else { None });
+        let ayuda = if e.remota { None } else { papelera_ayuda(&e.ruta) };
+        f.nombre.set_tooltip_text(ayuda.as_deref().or(if e.nombre.contains('/') { Some(&e.ruta) } else { None }));
         etiquetas_fila(f, &e);
     });
     f
@@ -1561,6 +1661,7 @@ fn fabrica_celda(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         let Some(c) = (unsafe { caja.data::<Celda>("celda").map(|p| p.as_ref()) }) else { return };
         etiquetas_celda(c, &e);
         c.nombre.set_text(&e.nombre);
+        caja.set_tooltip_text(if e.remota { None } else { papelera_ayuda(&e.ruta) }.as_deref());
         c.pila.set_visible_child_name("icono");
         // Miniatura de las imágenes locales.
         if !e.remota && e.tipo().starts_with("image/") && e.tam < 40 * 1024 * 1024 {

@@ -115,6 +115,12 @@ Como la de Nautilus, y compatible con ella (la misma papelera de freedesktop.org
 - **Vaciar papelera…** lo borra todo, también desde la paleta de órdenes.
 - Soltar archivos sobre la Papelera de la barra lateral (o sobre su vista) los manda a ella.
 
+### Selector de archivos del sistema
+Teseo puede ser la ventana de **Abrir** y **Guardar** de Firefox y del resto de aplicaciones que usan el portal de escritorio:
+- Se activa en **Personalizar** (`Ctrl+,`) → **Explorador de archivos por defecto**. Desde entonces `xdg-desktop-portal` llama a Teseo para abrir y guardar, y **Mostrar en la carpeta** también lo abre.
+- El selector es un panel de Teseo con su barra lateral, el filtro de tipos y, al guardar, el nombre del archivo.
+- Solo crea lo que falta, en tu carpeta de usuario, y apunta lo que ha tocado en `~/.config/teseo/portal-instalado.json`; desactivarlo lo deja todo como estaba.
+
 ### Barra lateral
 Lugares, favoritos (`Ctrl+D`; clic derecho para quitarlos), dispositivos con su espacio libre, red, servidores, etiquetas y herramientas. Clic central abre el lugar en el otro panel; soltar archivos sobre un lugar los copia allí. Se oculta con `F9`.
 
@@ -147,7 +153,7 @@ El efecto cristal necesita que el compositor desenfoque lo que hay detrás de la
 Descarga `teseo_<versión>_amd64.deb` de la página de [Releases](https://github.com/Rain1971/teseo/releases) e instálalo:
 
 ```bash
-sudo apt install ./teseo_0.2.5_amd64.deb
+sudo apt install ./teseo_0.2.6_amd64.deb
 ```
 
 Instala `/usr/bin/teseo` y su entrada de escritorio. Para que sea el navegador predeterminado de carpetas y se abra con `SUPER+E`:
@@ -218,6 +224,8 @@ xdg-mime default org.gnome.Nautilus.desktop inode/directory
 | `~/.config/teseo/servidores.toml` | Servidores SFTP (sin contraseñas) |
 | `~/.config/teseo/red.toml` | Lugares de red guardados (sin contraseñas) |
 | `~/.config/teseo/mqtt.toml` | Brokers y panel de MQTT |
+| `~/.config/teseo/ajustes.toml` | Apariencia y explorador por defecto |
+| `~/.config/teseo/portal-instalado.json` | Lo que se ha creado al activar el selector, para deshacerlo |
 | `~/.config/teseo/estilo.css` | Si existe, sustituye al estilo de serie |
 | `~/.cache/teseo/` | Archivos remotos bajados para la vista rápida |
 
@@ -248,6 +256,10 @@ Todos se escriben con permisos `0600`.
 | `vistarapida.rs` | Vista rápida |
 | `etiquetas.rs` | Etiquetas de colores y su menú |
 | `papelera.rs` | Papelera de freedesktop.org: listar, restaurar, borrar y vaciar |
+| `portal.rs` | `teseo --portal`: backend del portal `FileChooser` y de «Mostrar en la carpeta» |
+| `selector.rs` | La ventana de Abrir/Guardar que piden otras aplicaciones |
+| `predeterminado.rs` | Activa y desactiva Teseo como selector y explorador por defecto |
+| `personalizar.rs` | Apariencia: tema según el fondo, transparencia, modo respiro |
 | `remoto.rs` | Cliente SFTP |
 | `known_hosts.rs` | Comprobación de `~/.ssh/known_hosts` con las reglas de OpenSSH |
 | `servidores.rs` | Alta de servidores, contraseñas y conexión |

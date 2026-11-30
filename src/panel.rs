@@ -57,7 +57,6 @@ struct Fila {
     color: Rc<RefCell<Vec<gdk::RGBA>>>,
     icono: gtk::Image,
     nombre: gtk::Label,
-    puntos: gtk::Box,
     tam: gtk::Label,
     fecha: gtk::Label,
 }
@@ -67,7 +66,6 @@ struct Celda {
     mini: gtk::Picture,
     pila: gtk::Stack,
     nombre: gtk::Label,
-    puntos: gtk::Box,
 }
 
 pub struct Panel {
@@ -1415,11 +1413,9 @@ fn fabrica_fila(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         nombre.add_css_class("nombre");
         nombre.set_xalign(0.0);
         nombre.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-        let puntos = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let hueco = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         hueco.set_hexpand(true);
         hueco.append(&nombre);
-        hueco.append(&puntos);
         let tipo = gtk::Label::new(None);
         tipo.add_css_class("meta");
         tipo.set_width_request(60);
@@ -1441,7 +1437,7 @@ fn fabrica_fila(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         item.set_child(Some(&caja));
         instalar_gestos(caja.upcast_ref(), item, pw.clone());
         unsafe {
-            caja.set_data("fila", Fila { marca, color, icono, nombre, puntos, tam, fecha });
+            caja.set_data("fila", Fila { marca, color, icono, nombre, tam, fecha });
             caja.set_data("tipo", tipo);
         }
     });
@@ -1456,7 +1452,6 @@ fn fabrica_fila(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
             )
         };
         let (Some(f), Some(tipo)) = (fila, tipo) else { return };
-        f.icono.set_from_gicon(&e.icono());
         f.nombre.set_text(&e.nombre);
         if e.oculta() {
             f.nombre.add_css_class("oculto");
@@ -1474,16 +1469,11 @@ fn fabrica_fila(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         f.tam.set_text(&if e.dir { "—".into() } else { archivos::tam_humano(e.tam) });
         f.fecha.set_text(&archivos::fecha_corta(e.mtime));
         f.nombre.set_tooltip_text(if e.nombre.contains('/') { Some(&e.ruta) } else { None });
-        // Etiquetas: barra de color a la izquierda y puntos tras el nombre.
-        while let Some(h) = f.puntos.first_child() {
-            f.puntos.remove(&h);
-        }
+        // Etiquetas: barra de color a la izquierda y el icono teñido o con aura.
         let etqs = if e.remota { Vec::new() } else { etiquetas::de(&e.ruta) };
+        etiquetas::pintar_icono(&f.icono, None, &e.icono(), e.dir, &etqs);
         *f.color.borrow_mut() = etqs.iter().map(|x| etiquetas::rgba(&x.color)).collect();
         f.marca.queue_draw();
-        if !etqs.is_empty() {
-            f.puntos.append(&etiquetas::puntos(&etqs, 9));
-        }
     });
     f
 }
@@ -1516,16 +1506,12 @@ fn fabrica_celda(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         nombre.set_ellipsize(gtk::pango::EllipsizeMode::End);
         nombre.set_justify(gtk::Justification::Center);
         nombre.set_max_width_chars(14);
-        let puntos = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        puntos.add_css_class("etiquetas");
-        puntos.set_halign(gtk::Align::Center);
         caja.append(&pila);
         caja.append(&nombre);
-        caja.append(&puntos);
         item.set_child(Some(&caja));
         instalar_gestos(caja.upcast_ref(), item, pw.clone());
         unsafe {
-            caja.set_data("celda", Celda { icono, mini, pila, nombre, puntos });
+            caja.set_data("celda", Celda { icono, mini, pila, nombre });
         }
     });
     f.connect_bind(move |_, item| {
@@ -1533,16 +1519,10 @@ fn fabrica_celda(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         let Some(e) = objeto_entrada(item) else { return };
         let Some(caja) = item.child() else { return };
         let Some(c) = (unsafe { caja.data::<Celda>("celda").map(|p| p.as_ref()) }) else { return };
-        c.icono.set_from_gicon(&e.icono());
+        let etqs = if e.remota { Vec::new() } else { etiquetas::de(&e.ruta) };
+        etiquetas::pintar_icono(&c.icono, Some(&c.mini), &e.icono(), e.dir, &etqs);
         c.nombre.set_text(&e.nombre);
         c.pila.set_visible_child_name("icono");
-        while let Some(h) = c.puntos.first_child() {
-            c.puntos.remove(&h);
-        }
-        let etqs = if e.remota { Vec::new() } else { etiquetas::de(&e.ruta) };
-        if !etqs.is_empty() {
-            c.puntos.append(&etiquetas::puntos(&etqs, 10));
-        }
         // Miniatura de las imágenes locales.
         if !e.remota && e.tipo().starts_with("image/") && e.tam < 40 * 1024 * 1024 {
             let ruta = e.ruta.clone();

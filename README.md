@@ -65,7 +65,7 @@ Los archivos de un servidor se bajan a la caché antes de mostrarlos.
 ### Etiquetas de colores
 - `Ctrl+T` (o el menú contextual) pone y quita etiquetas a la selección o a la carpeta actual.
 - Cada etiqueta tiene su **color propio**; se crean escribiendo el nombre y eligiendo el color, y con clic derecho se cambia el color o se borran.
-- Se ven como una barra de color a la izquierda de la fila y puntos junto al nombre.
+- Las carpetas etiquetadas cambian al color de su etiqueta; los archivos y aplicaciones llevan un aura de ese color alrededor del icono (y las imágenes, alrededor de la miniatura). Con varias etiquetas, la carpeta toma el color de la primera y el resto se ven como aura. En la lista hay además una barra de color a la izquierda de la fila.
 - En la barra lateral, cada etiqueta lista todo lo que la lleva, esté donde esté.
 - Las etiquetas siguen al archivo cuando se renombra o se mueve desde Teseo.
 
@@ -139,7 +139,7 @@ El efecto cristal necesita que el compositor desenfoque lo que hay detrás de la
 Descarga `teseo_<versión>_amd64.deb` de la página de [Releases](https://github.com/Rain1971/teseo/releases) e instálalo:
 
 ```bash
-sudo apt install ./teseo_0.2.2_amd64.deb
+sudo apt install ./teseo_0.2.3_amd64.deb
 ```
 
 Instala `/usr/bin/teseo` y su entrada de escritorio. Para que sea el navegador predeterminado de carpetas y se abra con `SUPER+E`:

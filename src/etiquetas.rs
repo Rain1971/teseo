@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use gtk::prelude::*;
-use gtk::gdk;
+use gtk::{gdk, gio, glib};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -195,17 +195,241 @@ pub fn circulo(color: &str, tam: i32) -> gtk::DrawingArea {
     d
 }
 
-/// Puntos de colores apilados (para filas y celdas).
-pub fn puntos(etqs: &[Etiqueta], tam: i32) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    for (i, e) in etqs.iter().enumerate() {
-        let c = circulo(&e.color, tam);
-        if i > 0 {
-            c.set_margin_start(-(tam / 3));
+/// Señal de etiqueta sobre el icono de un archivo: las carpetas toman el color
+/// de su primera etiqueta y el resto (o todas, si no es una carpeta) se ven
+/// como un aura de color alrededor del icono. `img` es el icono y `mini` la
+/// miniatura de imagen, si la hay (lleva el aura con forma de recuadro).
+pub fn pintar_icono(img: &gtk::Image, mini: Option<&gtk::Picture>, icono: &gio::Icon, carpeta: bool, etqs: &[Etiqueta]) {
+    for w in std::iter::once(img.upcast_ref::<gtk::Widget>()).chain(mini.map(|m| m.upcast_ref())) {
+        for c in w.css_classes() {
+            if c.starts_with("aura-") {
+                w.remove_css_class(&c);
+            }
         }
-        b.append(&c);
     }
-    b
+    let mut resto = etqs;
+    let teñida = match etqs.first() {
+        Some(e) if carpeta => carpeta_coloreada(icono, img.pixel_size(), img.scale_factor(), &e.color),
+        _ => None,
+    };
+    match teñida {
+        Some(t) => {
+            img.set_paintable(Some(&t));
+            resto = &etqs[1..];
+        }
+        None => img.set_from_gicon(icono),
+    }
+    if !resto.is_empty() {
+        let clase = clase_aura(resto);
+        img.add_css_class(&clase);
+        if let Some(m) = mini {
+            m.add_css_class(&clase);
+        }
+    }
+}
+
+thread_local! {
+    static AURAS: RefCell<(gtk::CssProvider, String, std::collections::HashSet<String>)> =
+        RefCell::new((gtk::CssProvider::new(), String::new(), Default::default()));
+    static TEÑIDAS: RefCell<std::collections::HashMap<String, Option<gdk::Texture>>> = Default::default();
+}
+
+/// Clase CSS con el aura de esos colores (se crea la primera vez que hace falta).
+fn clase_aura(etqs: &[Etiqueta]) -> String {
+    let cols: Vec<gdk::RGBA> = etqs.iter().map(|e| rgba(&e.color)).collect();
+    let clave: String = cols
+        .iter()
+        .map(|c| format!("{:02x}{:02x}{:02x}", (c.red() * 255.0) as u8, (c.green() * 255.0) as u8, (c.blue() * 255.0) as u8))
+        .collect::<Vec<_>>()
+        .join("-");
+    let clase = format!("aura-{clave}");
+    AURAS.with_borrow_mut(|(prov, css, hechas)| {
+        if hechas.is_empty() {
+            if let Some(d) = gdk::Display::default() {
+                gtk::style_context_add_provider_for_display(&d, prov, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+            }
+        }
+        if hechas.insert(clase.clone()) {
+            css.push_str(&reglas_aura(&clase, &cols));
+            prov.load_from_string(css);
+        }
+    });
+    clase
+}
+
+/// Varias sombras sin desplazar hacen de halo; con varias etiquetas cada color
+/// se corre un poco hacia su lado para que se vean todos.
+fn reglas_aura(clase: &str, cols: &[gdk::RGBA]) -> String {
+    let css = |c: &gdk::RGBA, a: f32| {
+        format!("rgba({},{},{},{a:.2})", (c.red() * 255.0) as u8, (c.green() * 255.0) as u8, (c.blue() * 255.0) as u8)
+    };
+    let sombras = |grande: bool| -> String {
+        let n = cols.len() as f64;
+        let mut v = Vec::new();
+        for (i, c) in cols.iter().enumerate() {
+            let (dx, dy) = if cols.len() == 1 {
+                (0.0, 0.0)
+            } else {
+                let ang = std::f64::consts::TAU * i as f64 / n - std::f64::consts::FRAC_PI_2;
+                let r = if grande { 3.0 } else { 1.5 };
+                (r * ang.cos(), r * ang.sin())
+            };
+            let blurs: &[f64] = if grande { &[1.5, 4.0, 8.0, 14.0] } else { &[1.0, 3.0, 5.0] };
+            for b in blurs {
+                v.push(format!("{dx:.1}px {dy:.1}px {b}px {}", css(c, 1.0)));
+            }
+        }
+        v.join(", ")
+    };
+    let caja: Vec<String> = cols
+        .iter()
+        .enumerate()
+        .map(|(i, c)| format!("0 0 {}px {}px {}", 8 + 4 * i, 2 + 3 * i, css(c, 0.85)))
+        .collect();
+    format!(
+        ".{clase} {{ -gtk-icon-shadow: {}; }}\n.fila .{clase} {{ -gtk-icon-shadow: {}; }}\npicture.{clase} {{ box-shadow: {}; }}\n",
+        sombras(true),
+        sombras(false),
+        caja.join(", ")
+    )
+}
+
+/// Icono de carpeta del tema repintado con `color`: las partes de color del
+/// dibujo toman su tono conservando las luces y sombras; lo gris o blanco
+/// (papeles, brillos) se queda como está.
+fn carpeta_coloreada(icono: &gio::Icon, tam: i32, escala: i32, color: &str) -> Option<gdk::Texture> {
+    let d = gdk::Display::default()?;
+    let p = gtk::IconTheme::for_display(&d).lookup_by_gicon(icono, tam, escala, gtk::TextDirection::None, gtk::IconLookupFlags::empty());
+    let ruta = p.file()?.path()?;
+    let clave = format!("{}|{tam}|{escala}|{color}", ruta.display());
+    if let Some(t) = TEÑIDAS.with_borrow(|m| m.get(&clave).cloned()) {
+        return t;
+    }
+    let t = teñir(&ruta, tam * escala, &rgba(color));
+    TEÑIDAS.with_borrow_mut(|m| {
+        if m.len() > 300 {
+            m.clear();
+        }
+        m.insert(clave, t.clone());
+    });
+    t
+}
+
+fn teñir(ruta: &std::path::Path, px: i32, color: &gdk::RGBA) -> Option<gdk::Texture> {
+    let pb = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(ruta, px, px, true).ok()?;
+    let pb = if pb.has_alpha() { pb } else { pb.add_alpha(false, 0, 0, 0).ok()? };
+    let (w, h, stride) = (pb.width(), pb.height(), pb.rowstride() as usize);
+    let mut datos = pb.read_pixel_bytes().to_vec();
+    let (th, ts, tl) = a_hsl(color.red() as f64, color.green() as f64, color.blue() as f64);
+    let pixel = |datos: &[u8], x: usize, y: usize| {
+        let i = y * stride + x * 4;
+        (datos[i] as f64 / 255.0, datos[i + 1] as f64 / 255.0, datos[i + 2] as f64 / 255.0, datos[i + 3] as f64 / 255.0)
+    };
+    // Tono de referencia del dibujo: media de sus partes de color.
+    let (mut ss, mut sl, mut peso) = (0.0, 0.0, 0.0);
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            let (r, g, b, a) = pixel(&datos, x, y);
+            let (_, s, l) = a_hsl(r, g, b);
+            if a > 0.5 && s > 0.25 {
+                let k = a * s;
+                ss += s * k;
+                sl += l * k;
+                peso += k;
+            }
+        }
+    }
+    if peso == 0.0 {
+        return None;
+    }
+    let (rs, rl) = (ss / peso, sl / peso);
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            let (r, g, b, a) = pixel(&datos, x, y);
+            if a == 0.0 {
+                continue;
+            }
+            let (_, s, l) = a_hsl(r, g, b);
+            // Mezcla suave entre lo neutro (se queda) y lo de color (se tiñe).
+            let k = ((s - 0.08) / 0.17).clamp(0.0, 1.0);
+            if k == 0.0 {
+                continue;
+            }
+            let (nr, ng, nb) = de_hsl(th, (ts * s / rs).min(1.0), (l * tl / rl).min(1.0));
+            let i = y * stride + x * 4;
+            for (j, (n, o)) in [(nr, r), (ng, g), (nb, b)].into_iter().enumerate() {
+                datos[i + j] = ((o + (n - o) * k) * 255.0).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    Some(gdk::MemoryTexture::new(w, h, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(datos), stride).upcast())
+}
+
+fn a_hsl(r: f64, g: f64, b: f64) -> (f64, f64, f64) {
+    let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
+    let l = (mx + mn) / 2.0;
+    if mx - mn < 1e-6 {
+        return (0.0, 0.0, l);
+    }
+    let d = mx - mn;
+    let s = if l > 0.5 { d / (2.0 - mx - mn) } else { d / (mx + mn) };
+    let h = if mx == r {
+        (g - b) / d + if g < b { 6.0 } else { 0.0 }
+    } else if mx == g {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    (h / 6.0, s, l)
+}
+
+fn de_hsl(h: f64, s: f64, l: f64) -> (f64, f64, f64) {
+    if s <= 0.0 {
+        return (l, l, l);
+    }
+    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let p = 2.0 * l - q;
+    let canal = |mut t: f64| {
+        if t < 0.0 {
+            t += 1.0;
+        }
+        if t > 1.0 {
+            t -= 1.0;
+        }
+        if t < 1.0 / 6.0 {
+            p + (q - p) * 6.0 * t
+        } else if t < 0.5 {
+            q
+        } else if t < 2.0 / 3.0 {
+            p + (q - p) * (2.0 / 3.0 - t) * 6.0
+        } else {
+            p
+        }
+    };
+    (canal(h + 1.0 / 3.0), canal(h), canal(h - 1.0 / 3.0))
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn hsl_ida_y_vuelta() {
+        for (r, g, b) in [(0.32, 0.58, 0.89), (0.95, 0.55, 0.66), (0.98, 0.89, 0.69), (0.1, 0.1, 0.1), (1.0, 1.0, 1.0)] {
+            let (h, s, l) = a_hsl(r, g, b);
+            let (r2, g2, b2) = de_hsl(h, s, l);
+            assert!((r - r2).abs() < 1e-9 && (g - g2).abs() < 1e-9 && (b - b2).abs() < 1e-9, "{r} {g} {b}");
+        }
+    }
+
+    #[test]
+    fn aura_con_un_color_y_con_varios() {
+        let uno = reglas_aura("aura-x", &[rgba("#a6e3a1")]);
+        assert!(uno.contains("-gtk-icon-shadow: 0.0px 0.0px 1.5px rgba(166,227,161,1.00)"));
+        assert!(uno.contains("picture.aura-x { box-shadow: 0 0 8px 2px rgba(166,227,161,0.85)"));
+        let dos = reglas_aura("aura-y", &[rgba("#f38ba8"), rgba("#89b4fa")]);
+        assert!(dos.contains("0.0px -3.0px 4px rgba(243,139,168") && dos.contains("0.0px 3.0px 4px rgba(137,180,250"), "{dos}");
+    }
 }
 
 const PALETA: [&str; 12] = [

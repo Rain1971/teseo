@@ -59,6 +59,30 @@ pub fn boton_texto(t: &str, clase: &str) -> gtk::Button {
     b
 }
 
+/// Botón de la barra lateral: icono de color, nombre y, si hay, una línea pequeña debajo.
+pub fn boton_lugar(glifo: &str, color: &str, nombre: &str, extra: &str) -> gtk::Button {
+    let b = gtk::Button::new();
+    b.add_css_class("lugar");
+    let f = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let i = etiqueta("", "icono");
+    i.set_markup(&format!("<span foreground='{color}'>{glifo}</span>"));
+    f.append(&i);
+    let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let n = etiqueta(nombre, "nombre");
+    n.set_xalign(0.0);
+    n.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    t.append(&n);
+    if !extra.is_empty() {
+        let e = etiqueta(extra, "extra");
+        e.set_xalign(0.0);
+        e.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        t.append(&e);
+    }
+    f.append(&t);
+    b.set_child(Some(&f));
+    b
+}
+
 /// Aplica una clase y la quita en el siguiente fotograma: así la
 /// transición CSS anima la entrada del widget.
 pub fn animar_entrada(w: &impl IsA<gtk::Widget>, clase: &str) {

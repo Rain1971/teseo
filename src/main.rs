@@ -13,6 +13,10 @@ mod known_hosts;
 mod mqtt;
 mod panel;
 mod papelera;
+mod personalizar;
+mod portal;
+mod predeterminado;
+mod selector;
 mod red;
 mod remoto;
 mod servidores;
@@ -40,9 +44,30 @@ thread_local! {
 }
 
 fn main() -> glib::ExitCode {
+    // `teseo --explorador-defecto=si|no`: lo mismo que el interruptor de Ajustes, desde la terminal.
+    if let Some(a) = std::env::args().skip(1).find_map(|a| a.strip_prefix("--explorador-defecto=").map(String::from)) {
+        let r = if a == "si" { predeterminado::activar() } else { predeterminado::desactivar() };
+        let mut aj = config::cargar_ajustes();
+        aj.explorador_defecto = predeterminado::activo();
+        if std::path::Path::new(&config::dir().join("ajustes.toml")).exists() || aj.explorador_defecto {
+            config::guardar_ajustes(&aj);
+        }
+        return match r {
+            Ok(()) => glib::ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("teseo: {e}");
+                glib::ExitCode::FAILURE
+            }
+        };
+    }
+    // `teseo --portal`: backend de «Abrir/Guardar» y «Mostrar en la carpeta» (sin ventana principal).
+    if std::env::args().skip(1).any(|a| a == "--portal") {
+        return portal::ejecutar();
+    }
     let app = gtk::Application::builder().application_id(ID).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
     app.connect_startup(|app| {
         cargar_css();
+        personalizar::iniciar();
         vistarapida::precalentar();
         red::vigilar();
         atajos(app);
@@ -52,7 +77,18 @@ fn main() -> glib::ExitCode {
     });
     app.connect_open(|app, files, _| {
         for f in files {
-            Ventana::nueva(app, f.path());
+            match f.path() {
+                // Un archivo: se abre su carpeta con el archivo seleccionado (Mostrar en la carpeta).
+                Some(p) if p.is_file() => {
+                    if let Some(c) = p.parent() {
+                        let v = Ventana::nueva(app, Some(c.to_path_buf()));
+                        v.panel().mostrar_local(&p);
+                    }
+                }
+                p => {
+                    Ventana::nueva(app, p);
+                }
+            }
         }
     });
     app.run()
@@ -88,7 +124,10 @@ fn atajos(app: &gtk::Application) {
         ("win.etiquetas", &["<Ctrl>t"]),
         ("win.copiar-ruta", &["<Ctrl><Shift>c"]),
         ("win.ocultos", &["<Ctrl>h"]),
-        ("win.partir", &["F3", "<Ctrl>backslash"]),
+        ("win.partir", &["F3", "<Ctrl>backslash", "<Ctrl>space"]),
+        ("win.zoom-mas", &["<Ctrl>plus", "<Ctrl>KP_Add", "<Ctrl><Shift>equal"]),
+        ("win.zoom-menos", &["<Ctrl>minus", "<Ctrl>KP_Subtract", "<Ctrl>underscore"]),
+        ("win.zoom-normal", &["<Ctrl>0", "<Ctrl>KP_0"]),
         ("win.lista", &["<Ctrl>1"]),
         ("win.rejilla", &["<Ctrl>2"]),
         ("win.favorito", &["<Ctrl>d"]),
@@ -97,6 +136,7 @@ fn atajos(app: &gtk::Application) {
         ("win.recargar", &["<Ctrl>r"]),
         ("win.lateral", &["F9"]),
         ("win.paleta", &["<Ctrl>k", "<Ctrl>p"]),
+        ("win.personalizar", &["<Ctrl>comma"]),
         ("win.todo", &["<Ctrl>a"]),
         ("win.igualar", &["<Ctrl>equal"]),
         ("win.intercambiar", &["<Ctrl>u"]),
@@ -153,6 +193,8 @@ fn hay_cristal() -> bool {
 impl Ventana {
     fn nueva(app: &gtk::Application, inicio: Option<PathBuf>) -> Rc<Ventana> {
         let estado = config::cargar_estado();
+        panel::poner_zoom(estado.zoom);
+        personalizar::aplicar();
         let win = gtk::ApplicationWindow::builder().application(app).title("Teseo").default_width(1320).default_height(820).build();
         win.add_css_class("teseo");
         win.set_icon_name(Some(ID));
@@ -220,6 +262,52 @@ impl Ventana {
 
         let cuerpo = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         cuerpo.append(&lateral_rev);
+        // Asa para arrastrar el ancho de la barra lateral (doble clic = ancho por defecto).
+        let asa_lat = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        asa_lat.add_css_class("asa-lateral");
+        asa_lat.set_cursor_from_name(Some("col-resize"));
+        asa_lat.set_tooltip_text(Some("Arrastra para cambiar el ancho de la barra lateral · doble clic: restablecer"));
+        asa_lat.set_visible(estado.lateral);
+        {
+            let a = asa_lat.clone();
+            lateral_rev.connect_reveal_child_notify(move |r| a.set_visible(r.reveals_child()));
+        }
+        {
+            let ancho0 = Rc::new(Cell::new(0));
+            let drag = gtk::GestureDrag::new();
+            drag.set_button(1);
+            let (sw2, a2, a0) = (sw.clone(), asa_lat.clone(), ancho0.clone());
+            drag.connect_drag_begin(move |_, _, _| {
+                a0.set(sw2.width().max(sw2.width_request()));
+                a2.add_css_class("arrastrando");
+            });
+            let (sw2, a0) = (sw.clone(), ancho0.clone());
+            drag.connect_drag_update(move |_, dx, _| {
+                let n = (a0.get() as f64 + dx).round().clamp(160.0, 560.0) as i32;
+                sw2.set_width_request(n);
+            });
+            let (sw2, a2) = (sw.clone(), asa_lat.clone());
+            drag.connect_drag_end(move |_, _, _| {
+                a2.remove_css_class("arrastrando");
+                let mut e = config::cargar_estado();
+                e.ancho_lateral = (sw2.width_request() - personalizar::ancho_extra()).clamp(160, 560);
+                config::guardar_estado(&e);
+            });
+            asa_lat.add_controller(drag);
+            let clic = gtk::GestureClick::new();
+            let sw2 = sw.clone();
+            clic.connect_pressed(move |g, n, _, _| {
+                if n == 2 {
+                    g.set_state(gtk::EventSequenceState::Claimed);
+                    let mut e = config::cargar_estado();
+                    e.ancho_lateral = 230;
+                    config::guardar_estado(&e);
+                    sw2.set_width_request(230 + personalizar::ancho_extra());
+                }
+            });
+            asa_lat.add_controller(clic);
+        }
+        cuerpo.append(&asa_lat);
         cuerpo.append(&pila);
 
         // Cabecera propia. En Hyprland, sin minimizar ni maximizar (no pintan nada); en
@@ -252,15 +340,17 @@ impl Ventana {
         cab.append(&hueco);
         let b_paleta = ui::boton("\u{f120}", "Paleta de órdenes (Ctrl+K)");
         b_paleta.set_action_name(Some("win.paleta"));
+        let b_personalizar = ui::boton("\u{f013}", "Personalizar (Ctrl+,)");
+        b_personalizar.set_action_name(Some("win.personalizar"));
         let b_carpeta = ui::boton("\u{f0257}", "Nueva carpeta (Ctrl+Mayús+N)");
         b_carpeta.set_action_name(Some("win.nueva-carpeta"));
         let btn_ocultos = ui::boton("\u{f070}", "Archivos ocultos (Ctrl+H)");
         btn_ocultos.set_action_name(Some("win.ocultos"));
-        let btn_partir = ui::boton("\u{fb3f}", "Pantalla partida (F3)");
+        let btn_partir = ui::boton("\u{fb3f}", "Pantalla partida (F3 · Ctrl+Espacio)");
         btn_partir.set_action_name(Some("win.partir"));
         let b_cerrar = ui::boton("\u{f00d}", "Cerrar (Ctrl+W)");
         b_cerrar.set_action_name(Some("win.cerrar"));
-        for b in [&b_paleta, &b_carpeta, &btn_ocultos, &btn_partir] {
+        for b in [&b_paleta, &b_personalizar, &b_carpeta, &btn_ocultos, &btn_partir] {
             cab.append(b);
         }
         if botones_ventana {
@@ -411,6 +501,7 @@ impl Ventana {
         } else {
             p1.raiz.set_visible(false);
         }
+        personalizar::preparar_ventana(win.upcast_ref());
         win.present();
         let p = p0.clone();
         glib::idle_add_local_once(move || p.enfocar_vista());
@@ -495,12 +586,39 @@ impl Ventana {
         &self.paneles[1 - self.activo.get()]
     }
 
+    /// Ctrl+ / Ctrl- / Ctrl+0: tamaño de iconos, letra y filas de los paneles.
+    fn cambiar_zoom(&self, paso: Option<i32>) {
+        let nuevo = match paso {
+            Some(d) => panel::zoom_nivel() + d,
+            None => 0,
+        }
+        .clamp(panel::ZOOM_MIN, panel::ZOOM_MAX);
+        if nuevo == panel::zoom_nivel() && paso.is_some() {
+            ui::aviso(if nuevo > 0 { "Tamaño máximo" } else { "Tamaño mínimo" });
+            return;
+        }
+        panel::poner_zoom(nuevo);
+        personalizar::aplicar();
+        for p in &self.paneles {
+            p.aplicar_zoom();
+        }
+        ui::aviso(&format!("Tamaño {} %", (panel::escala() * 100.0).round() as i32));
+        self.guardar_estado();
+    }
+
     fn guardar_estado(&self) {
         let mut e = self.estado.borrow_mut();
         e.dividido = self.dividido.get();
         e.ocultos = self.paneles[0].ocultos.get();
         e.rejilla = self.paneles[0].en_rejilla.get();
         e.lateral = self.lateral_rev.reveals_child();
+        e.zoom = panel::zoom_nivel();
+        if let Some(sw) = self.lateral.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
+            // ancho que dejó el usuario arrastrando el asa (sin el extra del modo respiro)
+            if sw.width_request() > 0 {
+                e.ancho_lateral = (sw.width_request() - personalizar::ancho_extra()).clamp(160, 560);
+            }
+        }
         for (i, p) in self.paneles.iter().enumerate() {
             if let Ubic::Local(r) = p.ubic() {
                 let s = r.to_string_lossy().into_owned();
@@ -825,26 +943,7 @@ impl Ventana {
     }
 
     fn boton_lateral(&self, glifo: &str, color: &str, nombre: &str, extra: &str) -> gtk::Button {
-        let b = gtk::Button::new();
-        b.add_css_class("lugar");
-        let f = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        let i = ui::etiqueta("", "icono");
-        i.set_markup(&format!("<span foreground='{color}'>{glifo}</span>"));
-        f.append(&i);
-        let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let n = ui::etiqueta(nombre, "nombre");
-        n.set_xalign(0.0);
-        n.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        t.append(&n);
-        if !extra.is_empty() {
-            let e = ui::etiqueta(extra, "extra");
-            e.set_xalign(0.0);
-            e.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-            t.append(&e);
-        }
-        f.append(&t);
-        b.set_child(Some(&f));
-        b
+        ui::boton_lugar(glifo, color, nombre, extra)
     }
 
     /// La papelera en la barra lateral: abre su vista y, al soltar archivos encima,
@@ -1138,6 +1237,10 @@ impl Ventana {
         self.accion_archivos("recargar", |v| v.panel().recargar());
         self.accion("lateral", |v| v.alternar_lateral());
         self.accion("paleta", |v| v.paleta());
+        self.accion("personalizar", |_| personalizar::abrir());
+        self.accion("zoom-mas", |v| v.cambiar_zoom(Some(1)));
+        self.accion("zoom-menos", |v| v.cambiar_zoom(Some(-1)));
+        self.accion("zoom-normal", |v| v.cambiar_zoom(None));
         self.accion_archivos("todo", |v| v.panel().seleccionar_todo());
         self.accion_archivos("igualar", |v| {
             if !v.dividido.get() {
@@ -1696,6 +1799,7 @@ impl Ventana {
         m.cuerpo.append(&sw);
         let mut ordenes: Vec<(String, String, String)> = [
             ("Pantalla partida", "F3", "partir"),
+            ("Personalizar la apariencia…", "Ctrl+,", "personalizar"),
             ("Copiar al otro panel", "F5", "copiar-otro"),
             ("Mover al otro panel", "F6", "mover-otro"),
             ("Nueva carpeta", "Ctrl+Mayús+N", "nueva-carpeta"),

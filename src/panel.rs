@@ -154,6 +154,21 @@ pub struct Panel {
     generacion: Cell<u64>,
     recarga_pendiente: Cell<bool>,
     btn_orden: RefCell<Vec<(Orden, gtk::Button)>>,
+    /// Modo selector (diálogo Abrir/Guardar del portal): `None` en el uso normal.
+    sel_modo: RefCell<Option<ModoSel>>,
+}
+
+/// Cómo se comporta un panel que sirve de selector de archivos.
+pub struct ModoSel {
+    pub multiple: bool,
+    /// Solo se listan carpetas.
+    pub solo_carpetas: bool,
+    /// Filtro de tipos para los archivos (las carpetas siempre se ven).
+    pub filtro: Option<Rc<dyn Fn(&Entrada) -> bool>>,
+    /// Doble clic o Intro sobre un archivo.
+    pub al_activar: Rc<dyn Fn(Entrada)>,
+    /// Cambió la selección.
+    pub al_cambiar: Rc<dyn Fn()>,
 }
 
 impl Panel {
@@ -242,6 +257,21 @@ impl Panel {
             pila_vista.set_transition_duration(180);
             pila_vista.add_named(&s1, Some("lista"));
             pila_vista.add_named(&s2, Some("rejilla"));
+            // Ctrl + rueda del ratón: más grande / más pequeño
+            {
+                let rueda = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+                rueda.set_propagation_phase(gtk::PropagationPhase::Capture);
+                rueda.connect_scroll(|c, _, dy| {
+                    if !c.current_event_state().contains(gdk::ModifierType::CONTROL_MASK) || dy == 0.0 {
+                        return glib::Propagation::Proceed;
+                    }
+                    if let Some(w) = c.widget() {
+                        let _ = w.activate_action(if dy < 0.0 { "win.zoom-mas" } else { "win.zoom-menos" }, None);
+                    }
+                    glib::Propagation::Stop
+                });
+                pila_vista.add_controller(rueda);
+            }
 
             let vacio = gtk::Box::new(gtk::Orientation::Vertical, 8);
             vacio.add_css_class("vacio");
@@ -311,6 +341,7 @@ impl Panel {
                 generacion: Cell::new(0),
                 recarga_pendiente: Cell::new(false),
                 btn_orden: RefCell::new(Vec::new()),
+                sel_modo: RefCell::new(None),
             };
             p.conectar(yo.clone(), &btn_arriba, &btn_buscar, &marco_migas);
             p
@@ -371,9 +402,10 @@ impl Panel {
             }
         });
         let w = yo.clone();
-        self.sel.connect_selection_changed(move |_, _, _| {
+        self.sel.connect_selection_changed(move |_, pos, n| {
             if let Some(p) = w.upgrade() {
                 p.actualizar_pie();
+                p.selector_cambio(pos, n);
             }
         });
 
@@ -899,6 +931,7 @@ impl Panel {
             .iter()
             .filter(|e| self.ocultos.get() || !e.oculta() || matches!(&*self.ubic.borrow(), Ubic::Etiqueta(_) | Ubic::Papelera))
             .filter(|e| texto.is_empty() || normalizar(&e.nombre).contains(&texto))
+            .filter(|e| self.pasa_selector(e))
             .cloned()
             .collect();
         archivos::ordenar(&mut v, self.orden.get(), self.inverso.get());
@@ -961,6 +994,12 @@ impl Panel {
         self.rellenar(&sel);
     }
 
+    /// Reconstruye las celdas con el tamaño actual (iconos y miniaturas); la letra la escala el CSS.
+    pub fn aplicar_zoom(&self) {
+        self.lista.set_factory(Some(&fabrica_fila(self.yo.clone())));
+        self.rejilla.set_factory(Some(&fabrica_celda(self.yo.clone())));
+    }
+
     pub fn poner_rejilla(&self, v: bool) {
         self.en_rejilla.set(v);
         self.pila_vista.set_visible_child_name(if v { "rejilla" } else { "lista" });
@@ -973,6 +1012,13 @@ impl Panel {
 
     fn activar(&self, pos: u32) {
         let Some(e) = self.entrada(pos) else { return };
+        if !e.dir {
+            let f = self.sel_modo.borrow().as_ref().map(|m| m.al_activar.clone());
+            if let Some(f) = f {
+                f(e);
+                return;
+            }
+        }
         if e.dir {
             let u = match &*self.ubic.borrow() {
                 Ubic::Remota(c, _) => Ubic::Remota(c.clone(), e.ruta.clone()),
@@ -1329,6 +1375,63 @@ impl Panel {
         }
     }
 
+    // ── Modo selector ──
+
+    /// Convierte el panel en un selector de archivos (sin menús ni arrastre).
+    pub fn poner_selector(&self, m: ModoSel) {
+        self.lista.set_enable_rubberband(m.multiple);
+        self.rejilla.set_enable_rubberband(m.multiple);
+        *self.sel_modo.borrow_mut() = Some(m);
+    }
+
+    /// Cambia el filtro de tipos del selector y vuelve a listar.
+    pub fn filtro_selector(&self, f: Option<Rc<dyn Fn(&Entrada) -> bool>>) {
+        if let Some(m) = self.sel_modo.borrow_mut().as_mut() {
+            m.filtro = f;
+        }
+        self.reordenar();
+    }
+
+    fn pasa_selector(&self, e: &Entrada) -> bool {
+        match self.sel_modo.borrow().as_ref() {
+            None => true,
+            Some(m) => {
+                if m.solo_carpetas {
+                    e.dir
+                } else {
+                    e.dir || m.filtro.as_ref().is_none_or(|f| f(e))
+                }
+            }
+        }
+    }
+
+    /// Un solo elemento seleccionado si el selector no admite varios; avisa del cambio.
+    fn selector_cambio(&self, pos: u32, n: u32) {
+        let (multiple, cb) = match self.sel_modo.borrow().as_ref() {
+            Some(m) => (m.multiple, m.al_cambiar.clone()),
+            None => return,
+        };
+        if !multiple {
+            let sel = self.posiciones();
+            if sel.len() > 1 {
+                let ultimo = (pos..pos.saturating_add(n)).rev().find(|p| self.sel.is_selected(*p)).or(sel.last().copied());
+                if let Some(u) = ultimo {
+                    self.sel.select_item(u, true);
+                    return; // el cambio siguiente avisa
+                }
+            }
+        }
+        cb();
+    }
+
+    /// Carpeta local que se está viendo (en el selector siempre lo es).
+    pub fn carpeta_local(&self) -> Option<PathBuf> {
+        match &*self.ubic.borrow() {
+            Ubic::Local(p) => Some(p.clone()),
+            _ => None,
+        }
+    }
+
     pub fn seleccionar_todo(&self) {
         self.sel.select_all();
     }
@@ -1395,6 +1498,9 @@ impl Panel {
     }
 
     fn al_arrastrar(&self, pos: u32) -> Option<gdk::ContentProvider> {
+        if self.sel_modo.borrow().is_some() {
+            return None;
+        }
         if !self.sel.is_selected(pos) {
             self.sel.select_item(pos, true);
         }
@@ -1521,6 +1627,30 @@ fn instalar_gestos(w: &gtk::Widget, item: &gtk::ListItem, panel: Weak<Panel>) {
     w.add_controller(ds);
 }
 
+// ── Tamaño de la vista de archivos (Ctrl+ / Ctrl-) ─────────────────
+
+pub const ZOOM_MIN: i32 = -4;
+pub const ZOOM_MAX: i32 = 8;
+
+thread_local! { static ZOOM: Cell<i32> = const { Cell::new(0) }; }
+
+pub fn zoom_nivel() -> i32 {
+    ZOOM.with(|z| z.get())
+}
+
+pub fn poner_zoom(n: i32) {
+    ZOOM.with(|z| z.set(n.clamp(ZOOM_MIN, ZOOM_MAX)));
+}
+
+/// Factor de escala de iconos, letra y filas (12 % por nivel).
+pub fn escala() -> f64 {
+    1.12f64.powi(zoom_nivel())
+}
+
+fn px(base: i32) -> i32 {
+    (base as f64 * escala()).round() as i32
+}
+
 fn fabrica_fila(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
     let f = gtk::SignalListItemFactory::new();
     let pw = panel.clone();
@@ -1547,7 +1677,7 @@ fn fabrica_fila(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
             }
         });
         let icono = gtk::Image::new();
-        icono.set_pixel_size(22);
+        icono.set_pixel_size(px(22));
         let nombre = gtk::Label::new(None);
         nombre.add_css_class("nombre");
         nombre.set_xalign(0.0);
@@ -1624,19 +1754,19 @@ fn fabrica_celda(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         let item = item.downcast_ref::<gtk::ListItem>().unwrap();
         let caja = gtk::Box::new(gtk::Orientation::Vertical, 4);
         caja.add_css_class("celda");
-        caja.set_width_request(104);
+        caja.set_width_request(px(104));
         let icono = gtk::Image::new();
-        icono.set_pixel_size(64);
+        icono.set_pixel_size(px(64));
         let mini = gtk::Picture::new();
         mini.add_css_class("miniatura");
         mini.set_content_fit(gtk::ContentFit::Cover);
-        mini.set_size_request(88, 68);
+        mini.set_size_request(px(88), px(68));
         let pila = gtk::Stack::new();
         pila.set_transition_type(gtk::StackTransitionType::Crossfade);
         pila.set_transition_duration(220);
         pila.add_named(&icono, Some("icono"));
         pila.add_named(&mini, Some("mini"));
-        pila.set_size_request(88, 72);
+        pila.set_size_request(px(88), px(72));
         let nombre = gtk::Label::new(None);
         nombre.add_css_class("nombre");
         nombre.set_wrap(true);

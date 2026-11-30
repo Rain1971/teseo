@@ -51,6 +51,9 @@ pub struct Estado {
     pub ancho_lateral: i32,
     #[serde(default = "verdadero")]
     pub lateral: bool,
+    /// Nivel de tamaño de la vista de archivos (Ctrl+ / Ctrl-): 0 = normal.
+    #[serde(default)]
+    pub zoom: i32,
 }
 
 fn ancho_lateral() -> i32 {
@@ -71,6 +74,7 @@ impl Default for Estado {
             favoritos: Vec::new(),
             ancho_lateral: 230,
             lateral: true,
+            zoom: 0,
         }
     }
 }
@@ -85,6 +89,48 @@ pub fn cargar_estado() -> Estado {
 pub fn guardar_estado(e: &Estado) {
     if let Ok(t) = toml::to_string_pretty(e) {
         escribir_privado(&dir().join("estado.toml"), &t);
+    }
+}
+
+// ── Ajustes de apariencia ──────────────────────────────────────────
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Ajustes {
+    /// El tema (acento y tinte del cristal) sigue al fondo de pantalla.
+    #[serde(default)]
+    pub adaptar_fondo: bool,
+    /// Opacidad de la ventana (1.0 = sólida). Por defecto, la de siempre.
+    #[serde(default = "opacidad_base")]
+    pub opacidad: f64,
+    /// «Modo respiro»: barra lateral con letra grande y más espacio.
+    #[serde(default)]
+    pub respiro: bool,
+    /// Teseo atiende «Abrir/Guardar archivo» de otras apps (portal) y «Mostrar en la carpeta».
+    /// El estado real lo marca `predeterminado`; esto solo lo recuerda.
+    #[serde(default)]
+    pub explorador_defecto: bool,
+}
+
+fn opacidad_base() -> f64 {
+    crate::personalizar::OPACIDAD_BASE
+}
+
+impl Default for Ajustes {
+    fn default() -> Self {
+        Ajustes { adaptar_fondo: false, opacidad: opacidad_base(), respiro: false, explorador_defecto: false }
+    }
+}
+
+pub fn cargar_ajustes() -> Ajustes {
+    std::fs::read_to_string(dir().join("ajustes.toml"))
+        .ok()
+        .and_then(|t| toml::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+pub fn guardar_ajustes(a: &Ajustes) {
+    if let Ok(t) = toml::to_string_pretty(a) {
+        escribir_privado(&dir().join("ajustes.toml"), &t);
     }
 }
 

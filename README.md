@@ -298,6 +298,10 @@ Pasos: el nombre de cualquier acción (`partir`, `rejilla`, `paleta`, `conectar-
 
 **Rafael Salas**
 
+## Colaborador
+
+**Raúl Salas Sahuquillo**
+
 ---
 
 ## Licencia

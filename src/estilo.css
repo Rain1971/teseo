@@ -387,3 +387,19 @@ switch.glass-switch slider {
   box-shadow: 0 2px 6px rgba(0,0,0,0.35);
 }
 switch.glass-switch image { opacity: 0; }
+
+/* ── Personalizar ── */
+.ajuste-t { font-weight: 700; }
+.ajuste-sub { color: @dim; font-size: 11px; }
+switch { background-color: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; }
+switch:checked { background-image: linear-gradient(135deg, rgba(203,166,247,0.85), rgba(137,180,250,0.75)); }
+switch slider { background-color: #f4f1ff; border-radius: 12px; }
+scale trough { background-color: rgba(255,255,255,0.10); min-height: 4px; border-radius: 3px; }
+scale highlight { background-image: linear-gradient(90deg, @mauve, @blue); border-radius: 3px; min-height: 4px; }
+scale slider { background-color: #f4f1ff; box-shadow: 0 1px 5px rgba(0,0,0,0.4); min-width: 16px; min-height: 16px; border-radius: 9px; }
+.asa-lateral { min-width: 8px; margin: 18px 0 18px 0; border-radius: 4px; background-color: transparent; transition: background-color 160ms ease; }
+.asa-lateral:hover, .asa-lateral.arrastrando { background-color: rgba(255,255,255,0.14); }
+
+/* ── Selector de archivos (portal) ── */
+.barra-selector { padding: 10px 12px 10px 12px; }
+.titulo-selector { font-weight: 700; margin-left: 8px; }

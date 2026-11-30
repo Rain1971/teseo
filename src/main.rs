@@ -421,7 +421,7 @@ impl Ventana {
         v
     }
 
-    /// TESEO_PRUEBA="partir;ir:/ruta;sel:nombre;vista-rapida;…": ejecuta
+    /// TESEO_PRUEBA="partir;ir:/ruta;sel:nombre;etiqueta:Nombre;vista-rapida;…": ejecuta
     /// pasos cada 900 ms al arrancar (para comprobar la interfaz sin ratón).
     /// `espacio:/ruta` analiza esa ruta en el uso del disco y `espacio-<orden>`
     /// pasa la orden a esa vista (ver `espacio::prueba`).
@@ -444,6 +444,10 @@ impl Ventana {
                         pn.desplazar_a(k);
                     }
                 }
+            } else if let Some(n) = p.strip_prefix("etiqueta:") {
+                // Pone o quita la etiqueta `n` a la selección, como el menú de etiquetas.
+                let rutas: Vec<String> = v.panel().seleccionadas().into_iter().map(|e| e.ruta).collect();
+                etiquetas::alternar(&rutas, n);
             } else if let Some(n) = p.strip_prefix("panel:") {
                 v.panel_enfocado(n.parse().unwrap_or(0));
             } else if let Some(t) = p.strip_prefix("filtro:") {

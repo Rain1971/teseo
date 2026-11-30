@@ -48,6 +48,45 @@ thread_local! {
     /// Lo que se está arrastrando desde un panel (para saber de qué servidor viene).
     static ARRASTRE: RefCell<Option<(Sitio, Vec<String>)>> = const { RefCell::new(None) };
     static MINIATURAS: RefCell<HashMap<String, gdk::Texture>> = RefCell::new(HashMap::new());
+    /// Filas y celdas creadas, para repintar sus etiquetas en el sitio: GTK
+    /// reutiliza los elementos que no cambian y no los vuelve a enlazar.
+    static ELEMENTOS: RefCell<Vec<glib::WeakRef<gtk::ListItem>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn recordar_elemento(item: &gtk::ListItem) {
+    ELEMENTOS.with_borrow_mut(|v| {
+        v.retain(|w| w.upgrade().is_some());
+        v.push(item.downgrade());
+    });
+}
+
+/// Etiquetas de una fila de la lista: barra de color y el icono teñido o con aura.
+fn etiquetas_fila(f: &Fila, e: &Entrada) {
+    let etqs = if e.remota { Vec::new() } else { etiquetas::de(&e.ruta) };
+    etiquetas::pintar_icono(&f.icono, None, &e.icono(), e.dir, &etqs);
+    *f.color.borrow_mut() = etqs.iter().map(|x| etiquetas::rgba(&x.color)).collect();
+    f.marca.queue_draw();
+}
+
+/// Etiquetas de una celda de la rejilla: icono teñido o con aura (también la miniatura).
+fn etiquetas_celda(c: &Celda, e: &Entrada) {
+    let etqs = if e.remota { Vec::new() } else { etiquetas::de(&e.ruta) };
+    etiquetas::pintar_icono(&c.icono, Some(&c.mini), &e.icono(), e.dir, &etqs);
+}
+
+/// Vuelve a pintar las etiquetas de todos los elementos que hay en pantalla.
+fn repintar_etiquetas() {
+    let vivos: Vec<gtk::ListItem> = ELEMENTOS.with_borrow(|v| v.iter().filter_map(|w| w.upgrade()).collect());
+    for item in vivos {
+        let (Some(e), Some(caja)) = (objeto_entrada(&item), item.child()) else { continue };
+        unsafe {
+            if let Some(f) = caja.data::<Fila>("fila") {
+                etiquetas_fila(f.as_ref(), &e);
+            } else if let Some(c) = caja.data::<Celda>("celda") {
+                etiquetas_celda(c.as_ref(), &e);
+            }
+        }
+    }
 }
 
 const MARCA_ARRASTRE: &str = "teseo:arrastre";
@@ -847,6 +886,7 @@ impl Panel {
         if n > 0 {
             self.store.items_changed(0, n, n);
         }
+        repintar_etiquetas();
     }
 
     pub fn poner_ocultos(&self, v: bool) {
@@ -1438,6 +1478,9 @@ fn fabrica_fila(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         instalar_gestos(caja.upcast_ref(), item, pw.clone());
         unsafe {
             caja.set_data("fila", Fila { marca, color, icono, nombre, tam, fecha });
+        }
+        recordar_elemento(item);
+        unsafe {
             caja.set_data("tipo", tipo);
         }
     });
@@ -1469,11 +1512,7 @@ fn fabrica_fila(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         f.tam.set_text(&if e.dir { "—".into() } else { archivos::tam_humano(e.tam) });
         f.fecha.set_text(&archivos::fecha_corta(e.mtime));
         f.nombre.set_tooltip_text(if e.nombre.contains('/') { Some(&e.ruta) } else { None });
-        // Etiquetas: barra de color a la izquierda y el icono teñido o con aura.
-        let etqs = if e.remota { Vec::new() } else { etiquetas::de(&e.ruta) };
-        etiquetas::pintar_icono(&f.icono, None, &e.icono(), e.dir, &etqs);
-        *f.color.borrow_mut() = etqs.iter().map(|x| etiquetas::rgba(&x.color)).collect();
-        f.marca.queue_draw();
+        etiquetas_fila(f, &e);
     });
     f
 }
@@ -1513,14 +1552,14 @@ fn fabrica_celda(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         unsafe {
             caja.set_data("celda", Celda { icono, mini, pila, nombre });
         }
+        recordar_elemento(item);
     });
     f.connect_bind(move |_, item| {
         let item = item.downcast_ref::<gtk::ListItem>().unwrap();
         let Some(e) = objeto_entrada(item) else { return };
         let Some(caja) = item.child() else { return };
         let Some(c) = (unsafe { caja.data::<Celda>("celda").map(|p| p.as_ref()) }) else { return };
-        let etqs = if e.remota { Vec::new() } else { etiquetas::de(&e.ruta) };
-        etiquetas::pintar_icono(&c.icono, Some(&c.mini), &e.icono(), e.dir, &etqs);
+        etiquetas_celda(c, &e);
         c.nombre.set_text(&e.nombre);
         c.pila.set_visible_child_name("icono");
         // Miniatura de las imágenes locales.

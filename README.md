@@ -139,7 +139,7 @@ El efecto cristal necesita que el compositor desenfoque lo que hay detrás de la
 Descarga `teseo_<versión>_amd64.deb` de la página de [Releases](https://github.com/Rain1971/teseo/releases) e instálalo:
 
 ```bash
-sudo apt install ./teseo_0.2.3_amd64.deb
+sudo apt install ./teseo_0.2.4_amd64.deb
 ```
 
 Instala `/usr/bin/teseo` y su entrada de escritorio. Para que sea el navegador predeterminado de carpetas y se abra con `SUPER+E`:

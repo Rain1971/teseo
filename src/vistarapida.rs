@@ -209,9 +209,11 @@ impl VistaRapida {
         self.fondo.remove_css_class("visible");
         self.turno.set(self.turno.get() + 1);
         let f = self.fondo.clone();
+        let t = self.tarjeta.clone();
         let c = self.cuerpo.clone();
         glib::timeout_add_local_once(Duration::from_millis(240), move || {
             f.set_visible(false);
+            t.set_size_request(-1, -1);
             while let Some(h) = c.first_child() {
                 c.remove(&h);
             }

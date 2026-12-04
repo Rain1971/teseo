@@ -156,6 +156,8 @@ pub fn vista() -> gtk::Widget {
     let cuerpo = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     cuerpo.set_vexpand(true);
     let pila = gtk::Stack::new();
+    pila.set_hhomogeneous(false);
+    pila.set_vhomogeneous(false);
     pila.set_hexpand(true);
     pila.set_vexpand(true);
     pila.set_transition_type(gtk::StackTransitionType::Crossfade);

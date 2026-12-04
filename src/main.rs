@@ -223,6 +223,8 @@ impl Ventana {
 
         // Modos: archivos, escáner, MQTT y uso del disco.
         let pila = gtk::Stack::new();
+        pila.set_hhomogeneous(false);
+        pila.set_vhomogeneous(false);
         pila.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
         pila.set_transition_duration(280);
         pila.add_named(&paned, Some("archivos"));
@@ -321,8 +323,6 @@ impl Ventana {
         cab.append(&marca);
         let mut modos = Vec::new();
         let modos_caja = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-        modos_caja.add_css_class("migas");
-        modos_caja.set_margin_start(6);
         for (n, g, t) in [("archivos", "\u{f07b}", "Archivos"), ("escaner", "\u{f012}", "Escáner de red"), ("mqtt", "\u{f1eb}", "MQTT"), ("espacio", "\u{f200}", "Uso del disco")] {
             let b = gtk::Button::new();
             b.add_css_class("boton");
@@ -334,7 +334,15 @@ impl Ventana {
             modos_caja.append(&b);
             modos.push((n.to_string(), b));
         }
-        cab.append(&modos_caja);
+        let modos_scroll = gtk::ScrolledWindow::new();
+        modos_scroll.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
+        modos_scroll.set_propagate_natural_width(true);
+        modos_scroll.set_child(Some(&modos_caja));
+        let marco_modos = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        marco_modos.add_css_class("migas");
+        marco_modos.set_margin_start(6);
+        marco_modos.append(&modos_scroll);
+        cab.append(&marco_modos);
         let hueco = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         hueco.set_hexpand(true);
         cab.append(&hueco);
@@ -666,7 +674,7 @@ impl Ventana {
         } else {
             self.btn_partir.remove_css_class("activo");
         }
-        let total = self.paned.width().max(800);
+        let total = if self.paned.width() > 0 { self.paned.width() } else { 800 };
         let fin = total / 2;
         let p1 = self.paneles[1].raiz.clone();
         let paned = self.paned.clone();

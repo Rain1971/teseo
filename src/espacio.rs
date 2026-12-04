@@ -995,6 +995,8 @@ fn construir() -> Rc<Vista> {
     raiz.append(&sw_chips);
 
     let pila = gtk::Stack::new();
+    pila.set_hhomogeneous(false);
+    pila.set_vhomogeneous(false);
     pila.set_transition_type(gtk::StackTransitionType::Crossfade);
     pila.set_transition_duration(320);
     pila.set_vexpand(true);

@@ -198,8 +198,10 @@ impl Panel {
             marco_migas.append(&migas_scroll);
             let ruta_entrada = gtk::Entry::new();
             ruta_entrada.set_hexpand(true);
+            ruta_entrada.set_width_chars(4);
             ruta_entrada.set_placeholder_text(Some("Escribe una ruta (~/, /, sftp://…)"));
             let pila_ruta = gtk::Stack::new();
+            pila_ruta.set_hhomogeneous(false);
             pila_ruta.set_transition_type(gtk::StackTransitionType::Crossfade);
             pila_ruta.set_transition_duration(140);
             pila_ruta.add_named(&marco_migas, Some("migas"));
@@ -218,6 +220,7 @@ impl Panel {
             let filtro = gtk::SearchEntry::new();
             filtro.set_placeholder_text(Some("Filtrar… (Esc para cerrar)"));
             filtro.set_hexpand(true);
+            filtro.set_width_chars(4);
             let recursivo = gtk::ToggleButton::new();
             recursivo.add_css_class("boton");
             recursivo.set_child(Some(&ui::etiqueta("\u{f0e8} subcarpetas", "nf")));
@@ -230,6 +233,12 @@ impl Panel {
             filtro_rev.set_transition_type(gtk::RevealerTransitionType::SlideDown);
             filtro_rev.set_transition_duration(180);
             filtro_rev.set_child(Some(&fila_filtro));
+            filtro_rev.set_visible(false);
+            filtro_rev.connect_child_revealed_notify(|r| {
+                if !r.is_child_revealed() && !r.reveals_child() {
+                    r.set_visible(false);
+                }
+            });
             raiz.append(&filtro_rev);
 
             // ── Columnas (solo en lista) ──
@@ -247,12 +256,15 @@ impl Panel {
             rejilla.add_css_class("rejilla");
             rejilla.set_enable_rubberband(true);
             rejilla.set_max_columns(24);
-            rejilla.set_min_columns(2);
+            rejilla.set_min_columns(1);
             let s1 = gtk::ScrolledWindow::new();
             s1.set_child(Some(&lista));
             let s2 = gtk::ScrolledWindow::new();
+            s2.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
             s2.set_child(Some(&rejilla));
             let pila_vista = gtk::Stack::new();
+            pila_vista.set_hhomogeneous(false);
+            pila_vista.set_vhomogeneous(false);
             pila_vista.set_transition_type(gtk::StackTransitionType::Crossfade);
             pila_vista.set_transition_duration(180);
             pila_vista.add_named(&s1, Some("lista"));
@@ -285,6 +297,8 @@ impl Panel {
 
             let contenido = gtk::Stack::new();
             contenido.add_css_class("contenido");
+            contenido.set_hhomogeneous(false);
+            contenido.set_vhomogeneous(false);
             contenido.set_transition_type(gtk::StackTransitionType::Crossfade);
             contenido.set_transition_duration(160);
             contenido.add_named(&pila_vista, Some("vista"));
@@ -1233,6 +1247,7 @@ impl Panel {
     // ── Filtro y búsqueda ───────────────────────────────────────────
 
     pub fn mostrar_filtro(&self, inicial: &str) {
+        self.filtro_rev.set_visible(true);
         self.filtro_rev.set_reveal_child(true);
         if !inicial.is_empty() {
             self.filtro.set_text(&format!("{}{inicial}", self.filtro.text()));
@@ -1363,8 +1378,32 @@ impl Panel {
     }
 
     fn columnas_rejilla(&self) -> i32 {
-        let w = self.rejilla.width();
-        (w / 118).max(1)
+        let mut h = self.rejilla.first_child();
+        let mut y0 = None;
+        let mut cols = 0;
+        while let Some(w) = h {
+            if w.is_child_visible()
+                && let Some(b) = w.compute_bounds(&self.rejilla)
+                && b.width() > 1.0
+                && b.height() > 1.0
+            {
+                let y = b.y().round() as i32;
+                match y0 {
+                    None => {
+                        y0 = Some(y);
+                        cols = 1;
+                    }
+                    Some(primera) if (y - primera).abs() <= 4 => cols += 1,
+                    Some(_) => break,
+                }
+            }
+            h = w.next_sibling();
+        }
+        if cols > 0 {
+            cols
+        } else {
+            (self.rejilla.width() / (px(104) + 18)).clamp(1, 24)
+        }
     }
 
     pub fn desplazar_a(&self, pos: u32) {
@@ -1834,4 +1873,76 @@ fn miniatura(ruta: &str) -> Option<(Vec<u8>, i32, i32, usize, bool)> {
     let pb = pb.apply_embedded_orientation().unwrap_or(pb);
     let bytes = pb.read_pixel_bytes().to_vec();
     Some((bytes, pb.width(), pb.height(), pb.rowstride() as usize, pb.has_alpha()))
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn rejilla_se_adapta_al_ancho() {
+        if gtk::init().is_err() {
+            return;
+        }
+        crate::cargar_css();
+        let tmp = tempfile::tempdir().unwrap();
+        for i in 1..=20 {
+            std::fs::create_dir(tmp.path().join(format!("carpeta_{i:02}"))).unwrap();
+        }
+
+        let p = Panel::new(0, Ubic::Local(tmp.path().to_path_buf()));
+        p.poner_rejilla(true);
+        *p.entradas.borrow_mut() = archivos::listar_local(tmp.path()).unwrap();
+        p.rellenar(&[]);
+
+        // Ni el panel ni la pila principal deben imponer el ancho mínimo de otras vistas (p. ej. MQTT).
+        let (min_panel, _, _, _) = p.raiz.measure(gtk::Orientation::Horizontal, -1);
+        assert!(min_panel <= 240, "ancho mínimo del panel demasiado grande: {min_panel}px");
+
+        let pila = gtk::Stack::new();
+        pila.set_hhomogeneous(false);
+        pila.set_vhomogeneous(false);
+        pila.add_named(&p.raiz, Some("archivos"));
+        pila.add_named(&crate::mqtt::vista(), Some("mqtt"));
+        pila.set_visible_child_name("archivos");
+        let win = gtk::Window::new();
+        win.set_child(Some(&pila));
+        let (min_pila, _, _, _) = pila.measure(gtk::Orientation::Horizontal, -1);
+        assert_eq!(min_pila, min_panel, "la pila no debe heredar el ancho mínimo de MQTT");
+
+        // Comprobar que al estrechar el contenedor la rejilla reduce columnas sin recortar celdas.
+        let mut cols_por_ancho = Vec::new();
+        for ancho in [920, 660, 440, 290, min_panel.max(190)] {
+            let _ = pila.measure(gtk::Orientation::Horizontal, -1);
+            let _ = pila.measure(gtk::Orientation::Vertical, ancho);
+            pila.allocate(ancho, 600, -1, None);
+            while glib::MainContext::default().iteration(false) {}
+            let _ = pila.measure(gtk::Orientation::Horizontal, -1);
+            let _ = pila.measure(gtk::Orientation::Vertical, ancho);
+            pila.allocate(ancho, 600, -1, None);
+
+            let ancho_rejilla = p.rejilla.width();
+            assert!(ancho_rejilla > 0 && ancho_rejilla <= ancho, "ancho={ancho} rejilla={ancho_rejilla}");
+            let cols = p.columnas_rejilla();
+            cols_por_ancho.push((ancho, cols));
+
+            let mut h = p.rejilla.first_child();
+            while let Some(w) = h {
+                if w.is_child_visible()
+                    && let Some(b) = w.compute_bounds(&p.rejilla)
+                {
+                    assert!(
+                        b.x() + b.width() <= ancho_rejilla as f32 + 2.0,
+                        "celda recortada en ancho={ancho}: x={} w={} rejilla={ancho_rejilla}",
+                        b.x(),
+                        b.width()
+                    );
+                }
+                h = w.next_sibling();
+            }
+        }
+        // Conforme disminuye el ancho, el número de columnas baja hasta 1.
+        assert!(cols_por_ancho.first().unwrap().1 > cols_por_ancho.last().unwrap().1, "{cols_por_ancho:?}");
+        assert_eq!(cols_por_ancho.last().unwrap().1, 1, "{cols_por_ancho:?}");
+    }
 }

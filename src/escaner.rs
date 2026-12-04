@@ -2532,6 +2532,8 @@ impl Vista {
         }
 
         let pila = gtk::Stack::new();
+        pila.set_hhomogeneous(false);
+        pila.set_vhomogeneous(false);
         pila.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
         pila.set_transition_duration(320);
         pila.set_vexpand(true);

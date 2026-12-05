@@ -64,13 +64,13 @@ use gtk::prelude::*;
 
 /// Icono de carpeta: las carpetas especiales llevan el suyo (Papirus).
 pub fn icono_carpeta(ruta: &str) -> &'static str {
-    let casa = casa();
+    let casa = casa_ref();
     let p = Path::new(ruta);
     if p == casa {
         return "user-home";
     }
-    if let Some(n) = p.file_name().map(|n| n.to_string_lossy().to_lowercase())
-        && p.parent() == Some(casa.as_path())
+    if p.parent() == Some(casa)
+        && let Some(n) = p.file_name().map(|n| n.to_string_lossy().to_lowercase())
     {
         return match n.as_str() {
             "descargas" | "downloads" => "folder-download",
@@ -89,17 +89,22 @@ pub fn icono_carpeta(ruta: &str) -> &'static str {
     if ruta == "/" { "drive-harddisk" } else { "folder" }
 }
 
+static CASA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+fn casa_ref() -> &'static Path {
+    CASA.get_or_init(glib::home_dir).as_path()
+}
+
 pub fn casa() -> PathBuf {
-    glib::home_dir()
+    casa_ref().to_path_buf()
 }
 
 /// Ruta para mostrar: `~` en vez de la carpeta personal.
 pub fn bonita(ruta: &str) -> String {
-    let c = casa();
-    let c = c.to_string_lossy();
+    let c = casa_ref().to_string_lossy();
     if ruta == c {
         "~".into()
-    } else if let Some(r) = ruta.strip_prefix(&format!("{c}/")) {
+    } else if let Some(r) = ruta.strip_prefix(&*c).and_then(|s| s.strip_prefix('/')) {
         format!("~/{r}")
     } else {
         ruta.to_string()
@@ -152,28 +157,24 @@ pub enum Orden {
 
 /// Comparación natural ("foto2" < "foto10"), sin distinguir mayúsculas.
 pub fn natural(a: &str, b: &str) -> Ordering {
-    let (mut ia, mut ib) = (a.chars().peekable(), b.chars().peekable());
+    let (mut sa, mut sb) = (a, b);
     loop {
-        match (ia.peek().copied(), ib.peek().copied()) {
+        match (sa.chars().next(), sb.chars().next()) {
             (None, None) => return a.cmp(b),
             (None, _) => return Ordering::Less,
             (_, None) => return Ordering::Greater,
             (Some(ca), Some(cb)) if ca.is_ascii_digit() && cb.is_ascii_digit() => {
-                let mut na = String::new();
-                while let Some(c) = ia.peek().copied().filter(|c| c.is_ascii_digit()) {
-                    na.push(c);
-                    ia.next();
-                }
-                let mut nb = String::new();
-                while let Some(c) = ib.peek().copied().filter(|c| c.is_ascii_digit()) {
-                    nb.push(c);
-                    ib.next();
-                }
+                let na_len = sa.bytes().take_while(|c| c.is_ascii_digit()).count();
+                let nb_len = sb.bytes().take_while(|c| c.is_ascii_digit()).count();
+                let (na, ra) = sa.split_at(na_len);
+                let (nb, rb) = sb.split_at(nb_len);
                 let (ta, tb) = (na.trim_start_matches('0'), nb.trim_start_matches('0'));
                 let o = ta.len().cmp(&tb.len()).then_with(|| ta.cmp(tb));
                 if o != Ordering::Equal {
                     return o;
                 }
+                sa = ra;
+                sb = rb;
             }
             (Some(ca), Some(cb)) => {
                 let (la, lb) = (ca.to_lowercase().next().unwrap_or(ca), cb.to_lowercase().next().unwrap_or(cb));
@@ -181,8 +182,8 @@ pub fn natural(a: &str, b: &str) -> Ordering {
                 if o != Ordering::Equal {
                     return o;
                 }
-                ia.next();
-                ib.next();
+                sa = &sa[ca.len_utf8()..];
+                sb = &sb[cb.len_utf8()..];
             }
         }
     }
@@ -200,6 +201,24 @@ fn quitar_tilde(c: char) -> char {
     }
 }
 
+fn comparar_tipo(a: &Entrada, b: &Entrada) -> Ordering {
+    let ea = if a.dir { None } else { Path::new(&a.nombre).extension() };
+    let eb = if b.dir { None } else { Path::new(&b.nombre).extension() };
+    match (ea, eb) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Less,
+        (Some(_), None) => Ordering::Greater,
+        (Some(xa), Some(xb)) => match (xa.to_str(), xb.to_str()) {
+            (Some(x), Some(y)) if x.is_ascii() && y.is_ascii() => x
+                .bytes()
+                .map(|c| c.to_ascii_lowercase())
+                .cmp(y.bytes().map(|c| c.to_ascii_lowercase())),
+            (Some(x), Some(y)) => x.to_lowercase().cmp(&y.to_lowercase()),
+            _ => a.extension().cmp(&b.extension()),
+        },
+    }
+}
+
 pub fn ordenar(v: &mut [Entrada], orden: Orden, inverso: bool) {
     v.sort_by(|a, b| {
         // Las carpetas siempre primero.
@@ -211,7 +230,7 @@ pub fn ordenar(v: &mut [Entrada], orden: Orden, inverso: bool) {
             Orden::Nombre => natural(&a.nombre, &b.nombre),
             Orden::Tam => a.tam.cmp(&b.tam).then_with(|| natural(&a.nombre, &b.nombre)),
             Orden::Fecha => a.mtime.cmp(&b.mtime).then_with(|| natural(&a.nombre, &b.nombre)),
-            Orden::Tipo => a.extension().cmp(&b.extension()).then_with(|| natural(&a.nombre, &b.nombre)),
+            Orden::Tipo => comparar_tipo(a, b).then_with(|| natural(&a.nombre, &b.nombre)),
         };
         if inverso { o.reverse() } else { o }
     });
@@ -232,18 +251,35 @@ pub fn tam_humano(b: u64) -> String {
     format!("{} {}", s.replace('.', ","), U[i])
 }
 
+thread_local! {
+    static HOY_CACHE: std::cell::Cell<Option<(std::time::Instant, i32, i32)>> = const { std::cell::Cell::new(None) };
+}
+
+fn hoy_ymd() -> Option<(i32, i32)> {
+    let ahora = std::time::Instant::now();
+    if let Some((t0, y, doy)) = HOY_CACHE.with(|c| c.get())
+        && ahora.duration_since(t0) < std::time::Duration::from_secs(30)
+    {
+        return Some((y, doy));
+    }
+    let dt = glib::DateTime::now_local().ok()?;
+    let par = (dt.year(), dt.day_of_year());
+    HOY_CACHE.with(|c| c.set(Some((ahora, par.0, par.1))));
+    Some(par)
+}
+
 /// Fecha corta: "hoy 14:05", "ayer 09:12", "12 mar", "12 mar 2023".
 pub fn fecha_corta(t: i64) -> String {
     let Ok(d) = glib::DateTime::from_unix_local(t) else { return String::new() };
-    let Ok(ahora) = glib::DateTime::now_local() else { return String::new() };
+    let Some((ahora_year, ahora_doy)) = hoy_ymd() else { return String::new() };
     const MES: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
     let hm = format!("{:02}:{:02}", d.hour(), d.minute());
-    let dias = (ahora.ymd().0 as i64 * 400 + ahora.day_of_year() as i64) - (d.ymd().0 as i64 * 400 + d.day_of_year() as i64);
-    if d.year() == ahora.year() && dias == 0 {
+    let dias = (ahora_year as i64 * 400 + ahora_doy as i64) - (d.year() as i64 * 400 + d.day_of_year() as i64);
+    if d.year() == ahora_year && dias == 0 {
         format!("hoy {hm}")
-    } else if d.year() == ahora.year() && dias == 1 {
+    } else if d.year() == ahora_year && dias == 1 {
         format!("ayer {hm}")
-    } else if d.year() == ahora.year() {
+    } else if d.year() == ahora_year {
         format!("{} {}", d.day_of_month(), MES[(d.month() - 1) as usize])
     } else {
         format!("{} {} {}", d.day_of_month(), MES[(d.month() - 1) as usize], d.year())
@@ -529,6 +565,27 @@ mod pruebas {
         let mut v = vec!["foto10.jpg", "Foto2.jpg", "árbol", "zeta", "foto1.jpg"];
         v.sort_by(|a, b| natural(a, b));
         assert_eq!(v, ["árbol", "foto1.jpg", "Foto2.jpg", "foto10.jpg", "zeta"]);
+        assert_eq!(natural("item2", "item2"), Ordering::Equal);
+        assert_eq!(natural("item002", "item2"), "item002".cmp("item2"));
+        assert_eq!(natural("item2", "item10"), Ordering::Less);
+    }
+
+    #[test]
+    fn ordenar_por_tipo() {
+        let mk = |n: &str, dir: bool| Entrada {
+            nombre: n.into(),
+            ruta: format!("/tmp/{n}"),
+            dir,
+            enlace: false,
+            tam: 0,
+            mtime: 0,
+            modo: 0o644,
+            remota: false,
+        };
+        let mut v = vec![mk("b.txt", false), mk("a.RS", false), mk("c", false), mk("z", true)];
+        ordenar(&mut v, Orden::Tipo, false);
+        let nombres: Vec<&str> = v.iter().map(|e| e.nombre.as_str()).collect();
+        assert_eq!(nombres, ["z", "c", "a.RS", "b.txt"]);
     }
 
     #[test]

@@ -195,35 +195,57 @@ pub fn circulo(color: &str, tam: i32) -> gtk::DrawingArea {
     d
 }
 
-/// Señal de etiqueta sobre el icono de un archivo: las carpetas toman el color
-/// de su primera etiqueta y el resto (o todas, si no es una carpeta) se ven
-/// como un aura de color alrededor del icono. `img` es el icono y `mini` la
-/// miniatura de imagen, si la hay (lleva el aura con forma de recuadro).
-pub fn pintar_icono(img: &gtk::Image, mini: Option<&gtk::Picture>, icono: &gio::Icon, carpeta: bool, etqs: &[Etiqueta]) {
+/// Señal de etiqueta sobre el icono de un archivo: las carpetas toman la forma
+/// elegida en Personalizar y el color de su primera etiqueta; el resto (o todas,
+/// si no es una carpeta) se ven como un aura de color alrededor del icono.
+pub fn pintar_icono(
+    img: &gtk::Image,
+    mini: Option<&gtk::Picture>,
+    icono: &gio::Icon,
+    tipo_carpeta: Option<&'static str>,
+    etqs: &[Etiqueta],
+) {
     for w in std::iter::once(img.upcast_ref::<gtk::Widget>()).chain(mini.map(|m| m.upcast_ref())) {
-        for c in w.css_classes() {
-            if c.starts_with("aura-") {
-                w.remove_css_class(&c);
-            }
+        if let Some(prev) = unsafe { w.steal_data::<String>("aura") } {
+            w.remove_css_class(&prev);
         }
     }
     let mut resto = etqs;
-    let teñida = match etqs.first() {
-        Some(e) if carpeta => carpeta_coloreada(icono, img.pixel_size(), img.scale_factor(), &e.color),
-        _ => None,
-    };
-    match teñida {
-        Some(t) => {
-            img.set_paintable(Some(&t));
+    let forma = crate::config::cargar_ajustes().forma_carpeta;
+    if let Some(tipo) = tipo_carpeta
+        && forma != crate::config::FormaCarpeta::Tema
+        && let Some(t) = crate::carpetas::textura(
+            forma,
+            tipo,
+            img.pixel_size(),
+            img.scale_factor(),
+            etqs.first().map(|e| e.color.as_str()),
+        )
+    {
+        img.set_paintable(Some(&t));
+        if !etqs.is_empty() {
             resto = &etqs[1..];
         }
-        None => img.set_from_gicon(icono),
+    } else {
+        let teñida = match etqs.first() {
+            Some(e) if tipo_carpeta.is_some() => carpeta_coloreada(icono, img.pixel_size(), img.scale_factor(), &e.color),
+            _ => None,
+        };
+        match teñida {
+            Some(t) => {
+                img.set_paintable(Some(&t));
+                resto = &etqs[1..];
+            }
+            None => img.set_from_gicon(icono),
+        }
     }
     if !resto.is_empty() {
         let clase = clase_aura(resto);
         img.add_css_class(&clase);
+        unsafe { img.set_data("aura", clase.clone()) };
         if let Some(m) = mini {
             m.add_css_class(&clase);
+            unsafe { m.set_data("aura", clase) };
         }
     }
 }

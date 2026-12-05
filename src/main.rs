@@ -4,6 +4,7 @@
 //! de colores, servidores SFTP, unidades de red, escáner de red y MQTT.
 
 mod archivos;
+mod carpetas;
 mod config;
 mod escaner;
 mod espacio;
@@ -68,7 +69,6 @@ fn main() -> glib::ExitCode {
     app.connect_startup(|app| {
         cargar_css();
         personalizar::iniciar();
-        vistarapida::precalentar();
         red::vigilar();
         atajos(app);
     });
@@ -165,7 +165,8 @@ struct Ventana {
     activo: Cell<usize>,
     paned: gtk::Paned,
     pila: gtk::Stack,
-    esp: gtk::Widget,
+    esp: RefCell<Option<gtk::Widget>>,
+    p1_cargado: Cell<bool>,
     lateral_rev: gtk::Revealer,
     lateral: gtk::Box,
     vr: Rc<vistarapida::VistaRapida>,
@@ -221,25 +222,13 @@ impl Ventana {
         paned.set_margin_end(10);
         paned.set_margin_bottom(10);
 
-        // Modos: archivos, escáner, MQTT y uso del disco.
+        // Modos: solo archivos al arrancar; escáner, MQTT y uso del disco se construyen bajo demanda.
         let pila = gtk::Stack::new();
         pila.set_hhomogeneous(false);
         pila.set_vhomogeneous(false);
         pila.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
         pila.set_transition_duration(280);
         pila.add_named(&paned, Some("archivos"));
-        let esc = escaner::vista();
-        esc.set_margin_end(10);
-        esc.set_margin_bottom(10);
-        pila.add_named(&esc, Some("escaner"));
-        let mq = mqtt::vista();
-        mq.set_margin_end(10);
-        mq.set_margin_bottom(10);
-        pila.add_named(&mq, Some("mqtt"));
-        let esp = espacio::vista();
-        esp.set_margin_end(10);
-        esp.set_margin_bottom(10);
-        pila.add_named(&esp, Some("espacio"));
         pila.set_hexpand(true);
 
         // Barra lateral.
@@ -422,7 +411,8 @@ impl Ventana {
             activo: Cell::new(0),
             paned,
             pila,
-            esp: esp.clone(),
+            esp: RefCell::new(None),
+            p1_cargado: Cell::new(estado.dividido),
             lateral_rev,
             lateral,
             vr,
@@ -436,29 +426,16 @@ impl Ventana {
             animando: Cell::new(0),
         });
         let anf: Rc<dyn Anfitrion> = v.clone();
-        for p in &v.paneles {
+        for (i, p) in v.paneles.iter().enumerate() {
             p.poner_anfitrion(Rc::downgrade(&anf));
             p.ocultos.set(estado.ocultos);
             p.poner_rejilla(estado.rejilla);
-            p.recargar();
+            if i == 0 || estado.dividido {
+                p.recargar();
+            }
         }
         v.marcar_ocultos();
         v.poner_modo("archivos");
-        // Uso del disco: abre rutas en el panel activo y sabe cuál es su carpeta.
-        let (w1, w2) = (v.yo.clone(), v.yo.clone());
-        espacio::conectar(
-            &esp,
-            move |ruta| {
-                if let Some(v) = w1.upgrade() {
-                    v.poner_modo("archivos");
-                    v.panel().mostrar_local(&ruta);
-                }
-            },
-            move || match w2.upgrade()?.panel().ubic() {
-                Ubic::Local(p) => Some(p),
-                _ => None,
-            },
-        );
 
         let w = v.yo.clone();
         b_lateral.connect_clicked(move |_| {
@@ -479,7 +456,9 @@ impl Ventana {
             if let Some(v) = w.upgrade() {
                 v.guardar_estado();
                 v.vr.cerrar();
-                espacio::cerrar(&v.esp);
+                if let Some(esp) = v.esp.borrow().as_ref() {
+                    espacio::cerrar(esp);
+                }
                 let win = v.win.clone();
                 glib::idle_add_local_once(move || unsafe {
                     let _ = win.steal_data::<Rc<Ventana>>("ventana");
@@ -558,9 +537,14 @@ impl Ventana {
                 mqtt::prueba_automatica(broker, pagina);
             } else if let Some(r) = p.strip_prefix("espacio:") {
                 v.poner_modo("espacio");
-                espacio::analizar(&v.esp, PathBuf::from(r));
+                if let Some(esp) = v.esp.borrow().as_ref() {
+                    espacio::analizar(esp, PathBuf::from(r));
+                }
             } else if let Some(o) = p.strip_prefix("espacio-") {
-                espacio::prueba(&v.esp, o);
+                v.asegurar_modo("espacio");
+                if let Some(esp) = v.esp.borrow().as_ref() {
+                    espacio::prueba(esp, o);
+                }
             } else if let Some(ruta) = p.strip_prefix("captura:") {
                 v.capturar(ruta);
             } else if p == "siguiente" {
@@ -642,7 +626,41 @@ impl Ventana {
 
     // ── Modos y pantalla partida ────────────────────────────────────
 
+    fn asegurar_modo(&self, m: &str) {
+        if self.pila.child_by_name(m).is_some() {
+            return;
+        }
+        let w: gtk::Widget = match m {
+            "escaner" => escaner::vista(),
+            "mqtt" => mqtt::vista(),
+            "espacio" => {
+                let esp = espacio::vista();
+                let (w1, w2) = (self.yo.clone(), self.yo.clone());
+                espacio::conectar(
+                    &esp,
+                    move |ruta| {
+                        if let Some(v) = w1.upgrade() {
+                            v.poner_modo("archivos");
+                            v.panel().mostrar_local(&ruta);
+                        }
+                    },
+                    move || match w2.upgrade()?.panel().ubic() {
+                        Ubic::Local(p) => Some(p),
+                        _ => None,
+                    },
+                );
+                *self.esp.borrow_mut() = Some(esp.clone());
+                esp
+            }
+            _ => return,
+        };
+        w.set_margin_end(10);
+        w.set_margin_bottom(10);
+        self.pila.add_named(&w, Some(m));
+    }
+
     fn poner_modo(&self, m: &str) {
+        self.asegurar_modo(m);
         self.pila.set_visible_child_name(m);
         for (n, b) in &self.modos {
             if n == m {
@@ -683,8 +701,14 @@ impl Ventana {
         if !animar {
             p1.set_visible(si);
             if si {
+                if !self.p1_cargado.replace(true) {
+                    self.paneles[1].recargar();
+                }
                 let pd = paned.clone();
                 glib::idle_add_local_once(move || pd.set_position(pd.width() / 2));
+            } else {
+                self.paneles[1].pausar_vigilancia();
+                self.p1_cargado.set(false);
             }
             return;
         }
@@ -726,7 +750,13 @@ impl Ventana {
                 && let Ubic::Local(p) = self.paneles[0].ubic()
             {
                 otro.ir_local(p);
+            } else if !self.p1_cargado.get() {
+                otro.recargar();
             }
+            self.p1_cargado.set(true);
+        } else {
+            self.paneles[1].pausar_vigilancia();
+            self.p1_cargado.set(false);
         }
         self.panel_enfocado(self.activo.get());
     }
@@ -1334,7 +1364,9 @@ impl Ventana {
             match ruta {
                 Some(r) => {
                     v.poner_modo("espacio");
-                    espacio::analizar(&v.esp, r);
+                    if let Some(esp) = v.esp.borrow().as_ref() {
+                        espacio::analizar(esp, r);
+                    }
                 }
                 None => ui::aviso_error("Elige una carpeta para analizar su espacio"),
             }

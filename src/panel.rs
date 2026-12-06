@@ -3,7 +3,7 @@
 //! La ventana tiene uno o dos (pantalla partida).
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -48,10 +48,58 @@ pub trait Anfitrion {
     fn soltar(&self, i: usize, origen: Sitio, rutas: Vec<String>, mover: bool);
 }
 
+struct CacheMiniaturas {
+    mapa: HashMap<String, gdk::Texture>,
+    orden: VecDeque<String>,
+}
+
+impl CacheMiniaturas {
+    fn new() -> Self {
+        Self { mapa: HashMap::new(), orden: VecDeque::new() }
+    }
+
+    fn obtener(&mut self, clave: &str) -> Option<gdk::Texture> {
+        let t = self.mapa.get(clave).cloned()?;
+        if let Some(pos) = self.orden.iter().position(|k| k == clave) {
+            self.orden.remove(pos);
+            self.orden.push_back(clave.to_string());
+        }
+        Some(t)
+    }
+
+    fn insertar(&mut self, clave: String, t: gdk::Texture) {
+        if self.mapa.contains_key(&clave) {
+            if let Some(pos) = self.orden.iter().position(|k| k == &clave) {
+                self.orden.remove(pos);
+            }
+            self.orden.push_back(clave.clone());
+            self.mapa.insert(clave, t);
+            return;
+        }
+        while self.orden.len() >= 200 {
+            if let Some(vieja) = self.orden.pop_front() {
+                self.mapa.remove(&vieja);
+            }
+        }
+        self.orden.push_back(clave.clone());
+        self.mapa.insert(clave, t);
+    }
+}
+
+struct TareaMini {
+    ruta: String,
+    clave: String,
+    mini: gtk::Picture,
+    pila: gtk::Stack,
+    item: glib::WeakRef<gtk::ListItem>,
+}
+
 thread_local! {
     /// Lo que se está arrastrando desde un panel (para saber de qué servidor viene).
     static ARRASTRE: RefCell<Option<(Sitio, Vec<String>)>> = const { RefCell::new(None) };
-    static MINIATURAS: RefCell<HashMap<String, gdk::Texture>> = RefCell::new(HashMap::new());
+    static MINIATURAS: RefCell<CacheMiniaturas> = RefCell::new(CacheMiniaturas::new());
+    static MINI_COLA: RefCell<VecDeque<TareaMini>> = const { RefCell::new(VecDeque::new()) };
+    static MINI_EN_CURSO: Cell<usize> = const { Cell::new(0) };
     /// Filas y celdas creadas, para repintar sus etiquetas en el sitio: GTK
     /// reutiliza los elementos que no cambian y no los vuelve a enlazar.
     static ELEMENTOS: RefCell<Vec<glib::WeakRef<gtk::ListItem>>> = const { RefCell::new(Vec::new()) };
@@ -59,6 +107,9 @@ thread_local! {
 
 /// En la papelera, de dónde viene cada cosa y cuándo se borró.
 fn papelera_ayuda(ruta: &str) -> Option<String> {
+    if !ruta.contains("/Trash/files/") && !ruta.contains("/.Trash") {
+        return None;
+    }
     let p = Path::new(ruta);
     if papelera::esta_en_papelera(p) { papelera::descripcion(p) } else { None }
 }
@@ -73,7 +124,8 @@ fn recordar_elemento(item: &gtk::ListItem) {
 /// Etiquetas de una fila de la lista: barra de color y el icono teñido o con aura.
 fn etiquetas_fila(f: &Fila, e: &Entrada) {
     let etqs = if e.remota { Vec::new() } else { etiquetas::de(&e.ruta) };
-    etiquetas::pintar_icono(&f.icono, None, &e.icono(), e.dir, &etqs);
+    let tipo = if e.dir { Some(archivos::icono_carpeta(&e.ruta)) } else { None };
+    etiquetas::pintar_icono(&f.icono, None, &e.icono(), tipo, &etqs);
     *f.color.borrow_mut() = etqs.iter().map(|x| etiquetas::rgba(&x.color)).collect();
     f.marca.queue_draw();
 }
@@ -81,7 +133,13 @@ fn etiquetas_fila(f: &Fila, e: &Entrada) {
 /// Etiquetas de una celda de la rejilla: icono teñido o con aura (también la miniatura).
 fn etiquetas_celda(c: &Celda, e: &Entrada) {
     let etqs = if e.remota { Vec::new() } else { etiquetas::de(&e.ruta) };
-    etiquetas::pintar_icono(&c.icono, Some(&c.mini), &e.icono(), e.dir, &etqs);
+    let tipo = if e.dir { Some(archivos::icono_carpeta(&e.ruta)) } else { None };
+    etiquetas::pintar_icono(&c.icono, Some(&c.mini), &e.icono(), tipo, &etqs);
+}
+
+/// Vuelve a pintar las etiquetas y formas de carpeta de todos los elementos visibles.
+pub fn repintar_todos() {
+    repintar_etiquetas();
 }
 
 /// Vuelve a pintar las etiquetas de todos los elementos que hay en pantalla.
@@ -252,7 +310,7 @@ impl Panel {
             let lista = gtk::ListView::new(Some(sel.clone()), Some(fabrica_fila(yo.clone())));
             lista.add_css_class("lista");
             lista.set_enable_rubberband(true);
-            let rejilla = gtk::GridView::new(Some(sel.clone()), Some(fabrica_celda(yo.clone())));
+            let rejilla = gtk::GridView::new(None::<gtk::SelectionModel>, Some(fabrica_celda(yo.clone())));
             rejilla.add_css_class("rejilla");
             rejilla.set_enable_rubberband(true);
             rejilla.set_max_columns(24);
@@ -767,6 +825,11 @@ impl Panel {
         self.cargar_con(None, sel);
     }
 
+    /// Detiene el monitor de archivos mientras el panel está oculto.
+    pub fn pausar_vigilancia(&self) {
+        *self.monitor.borrow_mut() = None;
+    }
+
     /// Devuelve a su sitio lo seleccionado en la papelera.
     pub fn restaurar_seleccion(&self) {
         if !matches!(self.ubic(), Ubic::Papelera) {
@@ -1016,12 +1079,18 @@ impl Panel {
 
     pub fn poner_rejilla(&self, v: bool) {
         self.en_rejilla.set(v);
+        if v {
+            self.lista.set_model(None::<&gtk::SelectionModel>);
+            self.rejilla.set_model(Some(&self.sel));
+        } else {
+            self.rejilla.set_model(None::<&gtk::SelectionModel>);
+            self.lista.set_model(Some(&self.sel));
+        }
         self.pila_vista.set_visible_child_name(if v { "rejilla" } else { "lista" });
         self.columnas.set_visible(!v);
         if let Some(l) = self.btn_vista.child().and_downcast::<gtk::Label>() {
             l.set_text(if v { "\u{f03a}" } else { "\u{f00a}" });
         }
-        self.repintar();
     }
 
     fn activar(&self, pos: u32) {
@@ -1650,6 +1719,20 @@ fn instalar_gestos(w: &gtk::Widget, item: &gtk::ListItem, panel: Weak<Panel>) {
         if let Some(item) = it.upgrade()
             && let Some(e) = objeto_entrada(&item)
         {
+            let forma = crate::config::cargar_ajustes().forma_carpeta;
+            if e.dir && forma != crate::config::FormaCarpeta::Tema {
+                let etqs = if e.remota { Vec::new() } else { etiquetas::de(&e.ruta) };
+                if let Some(t) = crate::carpetas::textura(
+                    forma,
+                    archivos::icono_carpeta(&e.ruta),
+                    48,
+                    1,
+                    etqs.first().map(|x| x.color.as_str()),
+                ) {
+                    s.set_icon(Some(&t), 24, 24);
+                    return;
+                }
+            }
             let ic = gtk::IconTheme::for_display(&gdk::Display::default().unwrap()).lookup_by_gicon(
                 &e.icono(),
                 48,
@@ -1833,38 +1916,77 @@ fn fabrica_celda(panel: Weak<Panel>) -> gtk::SignalListItemFactory {
         caja.set_tooltip_text(if e.remota { None } else { papelera_ayuda(&e.ruta) }.as_deref());
         c.pila.set_visible_child_name("icono");
         // Miniatura de las imágenes locales.
-        if !e.remota && e.tipo().starts_with("image/") && e.tam < 40 * 1024 * 1024 {
+        if !e.dir && !e.remota && e.tam < 40 * 1024 * 1024 && es_posible_imagen(&e.nombre) && e.tipo().starts_with("image/") {
             let ruta = e.ruta.clone();
             let clave = format!("{}:{}", e.ruta, e.mtime);
-            if let Some(t) = MINIATURAS.with_borrow(|m| m.get(&clave).cloned()) {
+            if let Some(t) = MINIATURAS.with_borrow_mut(|m| m.obtener(&clave)) {
                 c.mini.set_paintable(Some(&t));
                 c.pila.set_visible_child_name("mini");
                 return;
             }
-            let (mini, pila, it) = (c.mini.clone(), c.pila.clone(), item.downgrade());
-            glib::spawn_future_local(async move {
-                let r2 = ruta.clone();
-                let datos = gio::spawn_blocking(move || miniatura(&r2)).await.ok().flatten();
-                let Some((bytes, w, h, stride, alfa)) = datos else { return };
-                let fmt = if alfa { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
-                let t: gdk::Texture = gdk::MemoryTexture::new(w, h, fmt, &glib::Bytes::from_owned(bytes), stride).upcast();
-                MINIATURAS.with_borrow_mut(|m| {
-                    if m.len() > 600 {
-                        m.clear();
-                    }
-                    m.insert(clave, t.clone());
+            MINI_COLA.with_borrow_mut(|q| {
+                q.push_back(TareaMini {
+                    ruta,
+                    clave,
+                    mini: c.mini.clone(),
+                    pila: c.pila.clone(),
+                    item: item.downgrade(),
                 });
-                // ¿Sigue la celda mostrando ese archivo?
-                if let Some(item) = it.upgrade()
-                    && objeto_entrada(&item).is_some_and(|e| e.ruta == ruta)
-                {
-                    mini.set_paintable(Some(&t));
-                    pila.set_visible_child_name("mini");
-                }
             });
+            despachar_miniaturas();
         }
     });
     f
+}
+
+fn es_posible_imagen(nombre: &str) -> bool {
+    let Some(ext) = Path::new(nombre).extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    const EXTS: &[&str] = &[
+        "png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "ico", "tif", "tiff", "avif", "heic", "heif", "jxl", "tga", "ppm", "pgm", "pbm", "pnm",
+        "xbm", "xpm", "qoi",
+    ];
+    EXTS.iter().any(|x| ext.eq_ignore_ascii_case(x))
+}
+
+fn despachar_miniaturas() {
+    while MINI_EN_CURSO.with(|c| c.get()) < 3 {
+        let tarea = MINI_COLA.with_borrow_mut(|q| q.pop_front());
+        let Some(t) = tarea else { break };
+        let sigue_valida = t
+            .item
+            .upgrade()
+            .and_then(|it| objeto_entrada(&it))
+            .is_some_and(|e| e.ruta == t.ruta);
+        if !sigue_valida {
+            continue;
+        }
+        if let Some(tex) = MINIATURAS.with_borrow_mut(|m| m.obtener(&t.clave)) {
+            t.mini.set_paintable(Some(&tex));
+            t.pila.set_visible_child_name("mini");
+            continue;
+        }
+        MINI_EN_CURSO.with(|c| c.set(c.get() + 1));
+        glib::spawn_future_local(async move {
+            let r2 = t.ruta.clone();
+            let datos = gio::spawn_blocking(move || miniatura(&r2)).await.ok().flatten();
+            MINI_EN_CURSO.with(|c| c.set(c.get().saturating_sub(1)));
+            if let Some((bytes, w, h, stride, alfa)) = datos {
+                let fmt = if alfa { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
+                let tex: gdk::Texture = gdk::MemoryTexture::new(w, h, fmt, &glib::Bytes::from_owned(bytes), stride).upcast();
+                MINIATURAS.with_borrow_mut(|m| m.insertar(t.clave.clone(), tex.clone()));
+                // ¿Sigue la celda mostrando ese archivo?
+                if let Some(item) = t.item.upgrade()
+                    && objeto_entrada(&item).is_some_and(|e| e.ruta == t.ruta)
+                {
+                    t.mini.set_paintable(Some(&tex));
+                    t.pila.set_visible_child_name("mini");
+                }
+            }
+            despachar_miniaturas();
+        });
+    }
 }
 
 /// Reduce una imagen a miniatura en un hilo (bytes RGB(A), ancho, alto, paso, alfa).

@@ -23,14 +23,6 @@ use crate::ui;
 static SINTAXIS: OnceLock<SyntaxSet> = OnceLock::new();
 static TEMA: OnceLock<Theme> = OnceLock::new();
 
-/// Carga las sintaxis en segundo plano al arrancar (tarda unas décimas).
-pub fn precalentar() {
-    std::thread::spawn(|| {
-        sintaxis();
-        tema();
-    });
-}
-
 fn sintaxis() -> &'static SyntaxSet {
     SINTAXIS.get_or_init(SyntaxSet::load_defaults_newlines)
 }

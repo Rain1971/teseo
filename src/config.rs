@@ -94,6 +94,18 @@ pub fn guardar_estado(e: &Estado) {
 
 // ── Ajustes de apariencia ──────────────────────────────────────────
 
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum FormaCarpeta {
+    #[default]
+    Tema,
+    Clasica,
+    Cristal,
+    Moderna,
+    Esquinas,
+    Bento,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Ajustes {
     /// El tema (acento y tinte del cristal) sigue al fondo de pantalla.
@@ -109,6 +121,9 @@ pub struct Ajustes {
     /// El estado real lo marca `predeterminado`; esto solo lo recuerda.
     #[serde(default)]
     pub explorador_defecto: bool,
+    /// Forma visual de los iconos de carpeta.
+    #[serde(default)]
+    pub forma_carpeta: FormaCarpeta,
 }
 
 fn opacidad_base() -> f64 {
@@ -117,18 +132,40 @@ fn opacidad_base() -> f64 {
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Ajustes { adaptar_fondo: false, opacidad: opacidad_base(), respiro: false, explorador_defecto: false }
+        Ajustes {
+            adaptar_fondo: false,
+            opacidad: opacidad_base(),
+            respiro: false,
+            explorador_defecto: false,
+            forma_carpeta: FormaCarpeta::Tema,
+        }
     }
 }
 
+thread_local! {
+    static AJUSTES_CACHE: std::cell::RefCell<Option<Ajustes>> = const { std::cell::RefCell::new(None) };
+}
+
 pub fn cargar_ajustes() -> Ajustes {
-    std::fs::read_to_string(dir().join("ajustes.toml"))
-        .ok()
-        .and_then(|t| toml::from_str(&t).ok())
-        .unwrap_or_default()
+    AJUSTES_CACHE.with_borrow_mut(|c| {
+        if let Some(a) = c {
+            return a.clone();
+        }
+        let a: Ajustes = std::fs::read_to_string(dir().join("ajustes.toml"))
+            .ok()
+            .and_then(|t| toml::from_str(&t).ok())
+            .unwrap_or_default();
+        *c = Some(a.clone());
+        a
+    })
+}
+
+pub fn actualizar_ajustes_cache(a: &Ajustes) {
+    AJUSTES_CACHE.with_borrow_mut(|c| *c = Some(a.clone()));
 }
 
 pub fn guardar_ajustes(a: &Ajustes) {
+    actualizar_ajustes_cache(a);
     if let Ok(t) = toml::to_string_pretty(a) {
         escribir_privado(&dir().join("ajustes.toml"), &t);
     }

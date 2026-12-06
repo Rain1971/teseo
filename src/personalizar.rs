@@ -12,7 +12,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::{config, predeterminado, ui};
+use crate::{carpetas, config, panel, predeterminado, ui};
 
 /// Opacidad por defecto de la ventana (la que tenía Teseo antes de esta opción).
 pub const OPACIDAD_BASE: f64 = 0.76;
@@ -76,6 +76,14 @@ fn css_rgb(c: (f64, f64, f64)) -> String {
 fn hex(c: (f64, f64, f64)) -> String {
     let f = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
     format!("#{:02x}{:02x}{:02x}", f(c.0), f(c.1), f(c.2))
+}
+
+/// Color de acento del fondo de pantalla (si «Tema adaptado al fondo» está activo).
+pub fn color_acento_hex() -> Option<String> {
+    if !config::cargar_ajustes().adaptar_fondo {
+        return None;
+    }
+    PALETA.with(|p| p.borrow().map(|pal| hex(pal.acento)))
 }
 
 /// Paleta de una imagen: color medio (para teñir el cristal) y acento (el tono más vistoso).
@@ -289,6 +297,10 @@ fn refrescar_paleta() {
     if !a.adaptar_fondo {
         PALETA.with(|p| *p.borrow_mut() = None);
         aplicar();
+        if a.forma_carpeta != config::FormaCarpeta::Tema {
+            carpetas::limpiar_cache();
+            panel::repintar_todos();
+        }
         return;
     }
     let gen_ = GENERACION.with(|g| {
@@ -302,6 +314,10 @@ fn refrescar_paleta() {
         }
         PALETA.with(|p| *p.borrow_mut() = pal);
         aplicar();
+        if config::cargar_ajustes().forma_carpeta != config::FormaCarpeta::Tema {
+            carpetas::limpiar_cache();
+            panel::repintar_todos();
+        }
     });
 }
 
@@ -491,12 +507,13 @@ pub fn abrir() {
     esc.set_margin_bottom(12);
     esc.add_mark(24.0, gtk::PositionType::Bottom, None);
     let pendiente: Rc<std::cell::Cell<bool>> = Rc::new(std::cell::Cell::new(false));
+    let guardar_gen: Rc<std::cell::Cell<u64>> = Rc::new(std::cell::Cell::new(0));
     esc.connect_value_changed(move |e| {
         let tr = e.value();
         valor.set_text(&format!("{} %", tr.round() as i32));
         let mut a = config::cargar_ajustes();
         a.opacidad = (1.0 - tr / 100.0).clamp(0.25, 1.0);
-        config::guardar_ajustes(&a);
+        config::actualizar_ajustes_cache(&a);
         // agrupa los cambios rápidos del deslizador en un solo recálculo por fotograma
         if !pendiente.replace(true) {
             let p = pendiente.clone();
@@ -505,10 +522,89 @@ pub fn abrir() {
                 aplicar();
             });
         }
+        let gen_ = guardar_gen.get().wrapping_add(1);
+        guardar_gen.set(gen_);
+        let gg = guardar_gen.clone();
+        glib::timeout_add_local_once(Duration::from_millis(250), move || {
+            if gg.get() == gen_ {
+                config::guardar_ajustes(&config::cargar_ajustes());
+            }
+        });
     });
     caja.append(&cab);
     caja.append(&esc);
     m.cuerpo.append(&caja);
+
+    // Forma de las carpetas: rejilla 3×2 de tarjetas interactivas.
+    let caja_forma = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    caja_forma.add_css_class("vidrio-suave");
+    caja_forma.set_margin_top(2);
+    let textos_forma = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    textos_forma.set_margin_start(12);
+    textos_forma.set_margin_end(12);
+    textos_forma.set_margin_top(10);
+    let tf = ui::etiqueta("Forma de las carpetas", "ajuste-t");
+    tf.set_xalign(0.0);
+    let sf = ui::etiqueta("Elige el estilo visual de las carpetas en listas y rejillas.", "ajuste-sub");
+    sf.set_xalign(0.0);
+    sf.set_wrap(true);
+    textos_forma.append(&tf);
+    textos_forma.append(&sf);
+    caja_forma.append(&textos_forma);
+
+    let rejilla_formas = gtk::Grid::new();
+    rejilla_formas.set_column_homogeneous(true);
+    rejilla_formas.set_row_homogeneous(true);
+    rejilla_formas.set_column_spacing(8);
+    rejilla_formas.set_row_spacing(8);
+    rejilla_formas.set_margin_start(12);
+    rejilla_formas.set_margin_end(12);
+    rejilla_formas.set_margin_bottom(12);
+
+    let botones_forma: Rc<RefCell<Vec<(config::FormaCarpeta, gtk::Button)>>> = Rc::new(RefCell::new(Vec::new()));
+    for (idx, &forma) in carpetas::TODAS.iter().enumerate() {
+        let btn = gtk::Button::new();
+        btn.add_css_class("tarjeta");
+        btn.set_focus_on_click(false);
+        if forma == a.forma_carpeta {
+            btn.add_css_class("elegida");
+        }
+        let cont = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        cont.set_halign(gtk::Align::Center);
+        cont.set_valign(gtk::Align::Center);
+        let prev = carpetas::previsualizar(forma, 36);
+        prev.set_halign(gtk::Align::Center);
+        let nom = ui::etiqueta(forma.nombre(), "nombre");
+        nom.set_halign(gtk::Align::Center);
+        let desc = ui::etiqueta(forma.desc(), "desc");
+        desc.set_halign(gtk::Align::Center);
+        cont.append(&prev);
+        cont.append(&nom);
+        cont.append(&desc);
+        btn.set_child(Some(&cont));
+        rejilla_formas.attach(&btn, (idx % 3) as i32, (idx / 3) as i32, 1, 1);
+        botones_forma.borrow_mut().push((forma, btn.clone()));
+
+        let bfs = botones_forma.clone();
+        btn.connect_clicked(move |_| {
+            let mut a = config::cargar_ajustes();
+            if a.forma_carpeta == forma {
+                return;
+            }
+            a.forma_carpeta = forma;
+            config::guardar_ajustes(&a);
+            for (f, b) in bfs.borrow().iter() {
+                if *f == forma {
+                    b.add_css_class("elegida");
+                } else {
+                    b.remove_css_class("elegida");
+                }
+            }
+            panel::repintar_todos();
+        });
+    }
+    caja_forma.append(&rejilla_formas);
+    m.cuerpo.append(&caja_forma);
 
     m.cuerpo.append(&fila_interruptor(
         "Modo respiro",
@@ -525,12 +621,22 @@ pub fn abrir() {
     m.cuerpo.append(&fila_explorador());
 
     let b = ui::boton_texto("Restablecer", "secundario");
-    b.connect_clicked(|_| {
+    let bfs = botones_forma.clone();
+    b.connect_clicked(move |_| {
         // «Restablecer» es solo de apariencia: no toca el explorador por defecto.
         config::guardar_ajustes(&config::Ajustes { explorador_defecto: config::cargar_ajustes().explorador_defecto, ..Default::default() });
+        for (f, btn) in bfs.borrow().iter() {
+            if *f == config::FormaCarpeta::Tema {
+                btn.add_css_class("elegida");
+            } else {
+                btn.remove_css_class("elegida");
+            }
+        }
+        carpetas::limpiar_cache();
         aplicar();
         refrescar_paleta();
         vigilar_fondo();
+        panel::repintar_todos();
         ui::aviso("Apariencia restablecida");
     });
     m.botones.append(&b);

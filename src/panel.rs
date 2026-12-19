@@ -13,6 +13,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use crate::archivos::{self, Entrada, Orden};
+use crate::config;
 use crate::etiquetas;
 use crate::papelera;
 use crate::remoto::{self, Conexion};
@@ -137,6 +138,22 @@ fn etiquetas_celda(c: &Celda, e: &Entrada) {
     etiquetas::pintar_icono(&c.icono, Some(&c.mini), &e.icono(), tipo, &etqs);
 }
 
+thread_local! {
+    /// Todos los paneles vivos, para aplicarles el orden por defecto cuando cambia en Personalizar.
+    static PANELES: RefCell<Vec<Weak<Panel>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Aplica el orden por defecto de los ajustes a todos los paneles abiertos.
+pub fn aplicar_orden_defecto() {
+    let vivos: Vec<Rc<Panel>> = PANELES.with_borrow_mut(|v| {
+        v.retain(|w| w.strong_count() > 0);
+        v.iter().filter_map(|w| w.upgrade()).collect()
+    });
+    for p in vivos {
+        p.poner_orden_defecto();
+    }
+}
+
 /// Vuelve a pintar las etiquetas y formas de carpeta de todos los elementos visibles.
 pub fn repintar_todos() {
     repintar_etiquetas();
@@ -204,8 +221,11 @@ pub struct Panel {
     btn_atras: gtk::Button,
     btn_adelante: gtk::Button,
     btn_vista: gtk::Button,
+    /// Orden de la rejilla (en la lista se ordena desde las cabeceras de columna).
+    btn_ordenar: gtk::Button,
     orden: Cell<Orden>,
     inverso: Cell<bool>,
+    carpetas_primero: Cell<bool>,
     pub ocultos: Cell<bool>,
     pub en_rejilla: Cell<bool>,
     monitor: RefCell<Option<gio::FileMonitor>>,
@@ -270,7 +290,10 @@ impl Panel {
             barra.append(&pila_ruta);
             let btn_buscar = ui::boton("\u{f002}", "Filtrar / buscar (Ctrl+F)");
             let btn_vista = ui::boton("\u{f00a}", "Lista o rejilla (Ctrl+1 / Ctrl+2)");
+            let btn_ordenar = ui::boton("\u{f160}", "Ordenar carpetas y archivos");
+            btn_ordenar.set_visible(false);
             barra.append(&btn_buscar);
+            barra.append(&btn_ordenar);
             barra.append(&btn_vista);
             raiz.append(&barra);
 
@@ -376,6 +399,7 @@ impl Panel {
             pie_caja.append(&pie_der);
             raiz.append(&pie_caja);
 
+            let ajustes = config::cargar_ajustes();
             let p = Panel {
                 yo: yo.clone(),
                 raiz,
@@ -405,8 +429,10 @@ impl Panel {
                 btn_atras,
                 btn_adelante,
                 btn_vista,
-                orden: Cell::new(Orden::Nombre),
-                inverso: Cell::new(false),
+                btn_ordenar,
+                orden: Cell::new(ajustes.orden),
+                inverso: Cell::new(ajustes.orden_inverso),
+                carpetas_primero: Cell::new(ajustes.carpetas_primero),
                 ocultos: Cell::new(false),
                 en_rejilla: Cell::new(false),
                 monitor: RefCell::new(None),
@@ -416,6 +442,8 @@ impl Panel {
                 sel_modo: RefCell::new(None),
             };
             p.conectar(yo.clone(), &btn_arriba, &btn_buscar, &marco_migas);
+            p.marcar_orden();
+            PANELES.with_borrow_mut(|v| v.push(yo.clone()));
             p
         })
     }
@@ -451,6 +479,12 @@ impl Panel {
         buscar.connect_clicked(move |_| {
             if let Some(p) = w.upgrade() {
                 p.mostrar_filtro("");
+            }
+        });
+        let w = yo.clone();
+        self.btn_ordenar.connect_clicked(move |b| {
+            if let Some(p) = w.upgrade() {
+                p.menu_orden(b);
             }
         });
         let w = yo.clone();
@@ -691,7 +725,7 @@ impl Panel {
                         p.inverso.set(!p.inverso.get());
                     } else {
                         p.orden.set(o);
-                        p.inverso.set(matches!(o, Orden::Fecha | Orden::Tam));
+                        p.inverso.set(o.descendente_natural());
                     }
                     p.reordenar();
                 }
@@ -726,6 +760,107 @@ impl Panel {
                 b.set_label(base);
             }
         }
+    }
+
+    /// Vuelve al orden por defecto de los ajustes.
+    fn poner_orden_defecto(&self) {
+        let a = config::cargar_ajustes();
+        self.orden.set(a.orden);
+        self.inverso.set(a.orden_inverso);
+        self.carpetas_primero.set(a.carpetas_primero);
+        self.reordenar();
+    }
+
+    /// Ventana emergente del botón de orden (rejilla): campo, dirección y carpetas primero.
+    fn menu_orden(&self, boton: &gtk::Button) {
+        let pop = gtk::Popover::new();
+        pop.add_css_class("cristal");
+        pop.set_has_arrow(false);
+        pop.set_parent(boton);
+        // Debajo del botón y con el borde derecho alineado con el suyo: así no se sale por la
+        // derecha de la ventana (el botón vive junto al borde).
+        pop.set_position(gtk::PositionType::Bottom);
+        pop.set_halign(gtk::Align::End);
+        let caja = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        caja.set_width_request(230);
+        pop.set_child(Some(&caja));
+        self.rellenar_menu_orden(&caja);
+        pop.connect_closed(|p| {
+            let p = p.clone();
+            glib::idle_add_local_once(move || p.unparent());
+        });
+        pop.popup();
+    }
+
+    fn rellenar_menu_orden(&self, caja: &gtk::Box) {
+        while let Some(h) = caja.first_child() {
+            caja.remove(&h);
+        }
+        let opcion = |texto: &str, marcada: bool, al_pulsar: Box<dyn Fn(&Panel)>| {
+            let b = gtk::Button::new();
+            b.add_css_class("etq");
+            if marcada {
+                b.add_css_class("puesta");
+            }
+            let fila = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            let l = gtk::Label::new(Some(texto));
+            l.set_hexpand(true);
+            l.set_xalign(0.0);
+            fila.append(&l);
+            if marcada {
+                let ok = gtk::Label::new(Some("\u{f00c}"));
+                ok.add_css_class("nf");
+                ok.add_css_class("check");
+                fila.append(&ok);
+            }
+            b.set_child(Some(&fila));
+            let (w, c) = (self.debil(), caja.clone());
+            b.connect_clicked(move |_| {
+                if let Some(p) = w.upgrade() {
+                    al_pulsar(&p);
+                    p.reordenar();
+                    p.rellenar_menu_orden(&c);
+                }
+            });
+            b
+        };
+        let titulo = |t: &str| {
+            let l = gtk::Label::new(Some(t));
+            l.add_css_class("seccion");
+            l.set_xalign(0.0);
+            l
+        };
+        caja.append(&titulo("Ordenar por"));
+        for o in Orden::TODOS {
+            caja.append(&opcion(
+                o.nombre(),
+                self.orden.get() == o,
+                Box::new(move |p| {
+                    if p.orden.get() != o {
+                        p.orden.set(o);
+                        p.inverso.set(o.descendente_natural());
+                    }
+                }),
+            ));
+        }
+        let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+        sep.set_margin_top(4);
+        sep.set_margin_bottom(4);
+        caja.append(&sep);
+        caja.append(&titulo("Dirección"));
+        let o = self.orden.get();
+        for desc in [o.descendente_natural(), !o.descendente_natural()] {
+            caja.append(&opcion(o.texto_direccion(desc), self.inverso.get() == desc, Box::new(move |p| p.inverso.set(desc))));
+        }
+        let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+        sep.set_margin_top(4);
+        sep.set_margin_bottom(4);
+        caja.append(&sep);
+        caja.append(&opcion(
+            "Carpetas primero",
+            self.carpetas_primero.get(),
+            Box::new(|p| p.carpetas_primero.set(!p.carpetas_primero.get())),
+        ));
     }
 
     // ── Navegación ──────────────────────────────────────────────────
@@ -1011,7 +1146,7 @@ impl Panel {
             .filter(|e| self.pasa_selector(e))
             .cloned()
             .collect();
-        archivos::ordenar(&mut v, self.orden.get(), self.inverso.get());
+        archivos::ordenar(&mut v, self.orden.get(), self.inverso.get(), self.carpetas_primero.get());
         let objs: Vec<glib::BoxedAnyObject> = v.into_iter().map(glib::BoxedAnyObject::new).collect();
         self.store.splice(0, self.store.n_items(), &objs);
         if objs.is_empty() {
@@ -1088,6 +1223,7 @@ impl Panel {
         }
         self.pila_vista.set_visible_child_name(if v { "rejilla" } else { "lista" });
         self.columnas.set_visible(!v);
+        self.btn_ordenar.set_visible(v);
         if let Some(l) = self.btn_vista.child().and_downcast::<gtk::Label>() {
             l.set_text(if v { "\u{f03a}" } else { "\u{f00a}" });
         }
@@ -1389,7 +1525,7 @@ impl Panel {
             *p.entradas.borrow_mut() = r;
             // En la búsqueda se filtra ya por nombre: el filtro de texto no se reaplica.
             let mut v = p.entradas.borrow().clone();
-            archivos::ordenar(&mut v, p.orden.get(), p.inverso.get());
+            archivos::ordenar(&mut v, p.orden.get(), p.inverso.get(), p.carpetas_primero.get());
             let objs: Vec<glib::BoxedAnyObject> = v.into_iter().map(glib::BoxedAnyObject::new).collect();
             p.store.splice(0, p.store.n_items(), &objs);
             p.contenido.set_visible_child_name(if objs.is_empty() { "vacio" } else { "vista" });

@@ -8,6 +8,8 @@ use gtk::glib::prelude::*;
 use gtk::gio;
 use serde::{Deserialize, Serialize};
 
+use crate::archivos::Orden;
+
 pub fn dir() -> PathBuf {
     let d = glib::user_config_dir().join("teseo");
     let _ = std::fs::create_dir_all(&d);
@@ -124,6 +126,15 @@ pub struct Ajustes {
     /// Forma visual de los iconos de carpeta.
     #[serde(default)]
     pub forma_carpeta: FormaCarpeta,
+    /// Orden con el que se abre cada carpeta (en Teseo y en el selector de archivos del sistema).
+    #[serde(default)]
+    pub orden: Orden,
+    /// Orden inverso: Z → A, lo más reciente o lo más grande primero según el campo.
+    #[serde(default)]
+    pub orden_inverso: bool,
+    /// Las carpetas van delante de los archivos.
+    #[serde(default = "verdadero")]
+    pub carpetas_primero: bool,
 }
 
 fn opacidad_base() -> f64 {
@@ -138,6 +149,9 @@ impl Default for Ajustes {
             respiro: false,
             explorador_defecto: false,
             forma_carpeta: FormaCarpeta::Tema,
+            orden: Orden::Nombre,
+            orden_inverso: false,
+            carpetas_primero: true,
         }
     }
 }

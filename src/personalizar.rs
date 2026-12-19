@@ -12,6 +12,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
+use crate::archivos::Orden;
 use crate::{carpetas, config, panel, predeterminado, ui};
 
 /// Opacidad por defecto de la ventana (la que tenía Teseo antes de esta opción).
@@ -391,6 +392,67 @@ fn fila_interruptor(titulo: &str, sub: &str, activo: bool, al_cambiar: impl Fn(b
 }
 
 
+/// Las ocho combinaciones de «Orden por defecto»: campo y si va en orden inverso.
+const ORDENES: [(Orden, bool); 8] = [
+    (Orden::Nombre, false),
+    (Orden::Nombre, true),
+    (Orden::Fecha, true),
+    (Orden::Fecha, false),
+    (Orden::Tam, true),
+    (Orden::Tam, false),
+    (Orden::Tipo, false),
+    (Orden::Tipo, true),
+];
+
+fn texto_orden((o, desc): (Orden, bool)) -> String {
+    match o {
+        Orden::Nombre | Orden::Tipo => format!("{} ({})", o.nombre(), o.texto_direccion(desc)),
+        _ => format!("{}: {}", o.nombre(), o.texto_direccion(desc).to_lowercase()),
+    }
+}
+
+/// Fila «Orden por defecto»: cómo se ordenan carpetas y archivos al abrir el explorador.
+fn fila_orden() -> gtk::Box {
+    let a = config::cargar_ajustes();
+    let fila = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    fila.add_css_class("vidrio-suave");
+    fila.set_margin_top(2);
+    let textos = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    textos.set_hexpand(true);
+    textos.set_margin_start(12);
+    textos.set_margin_top(10);
+    textos.set_margin_bottom(10);
+    let t = ui::etiqueta("Orden por defecto", "");
+    t.set_xalign(0.0);
+    t.add_css_class("ajuste-t");
+    let s = ui::etiqueta("Cómo se ordenan carpetas y archivos al abrir una carpeta, en Teseo y en «Abrir» y «Guardar» de Firefox y otras apps.", "ajuste-sub");
+    s.set_xalign(0.0);
+    s.set_wrap(true);
+    s.set_max_width_chars(36);
+    textos.append(&t);
+    textos.append(&s);
+    let nombres: Vec<String> = ORDENES.iter().map(|&o| texto_orden(o)).collect();
+    let refs: Vec<&str> = nombres.iter().map(String::as_str).collect();
+    let dd = gtk::DropDown::from_strings(&refs);
+    dd.set_valign(gtk::Align::Center);
+    dd.set_margin_end(12);
+    dd.set_selected(ORDENES.iter().position(|&o| o == (a.orden, a.orden_inverso)).unwrap_or(0) as u32);
+    dd.connect_selected_notify(|dd| {
+        let Some(&(orden, inverso)) = ORDENES.get(dd.selected() as usize) else { return };
+        let mut a = config::cargar_ajustes();
+        if (a.orden, a.orden_inverso) == (orden, inverso) {
+            return;
+        }
+        a.orden = orden;
+        a.orden_inverso = inverso;
+        config::guardar_ajustes(&a);
+        panel::aplicar_orden_defecto();
+    });
+    fila.append(&textos);
+    fila.append(&dd);
+    fila
+}
+
 /// Fila «Explorador de archivos por defecto»: muestra el estado real (lo que hay en disco) y
 /// activa o desactiva el portal de Teseo en segundo plano.
 fn fila_explorador() -> gtk::Box {
@@ -466,7 +528,7 @@ fn fila_explorador() -> gtk::Box {
 
 pub fn abrir() {
     let a = config::cargar_ajustes();
-    let m = ui::modal("Personalizar", "Apariencia y sistema · la apariencia se aplica al momento");
+    let m = ui::modal("Personalizar", "Apariencia, orden y sistema · los cambios se aplican al momento");
     m.ancho(520);
 
     m.cuerpo.append(&fila_interruptor(
@@ -618,13 +680,33 @@ pub fn abrir() {
         },
     ));
 
+    m.cuerpo.append(&fila_orden());
+    m.cuerpo.append(&fila_interruptor(
+        "Carpetas primero",
+        "Las carpetas van delante de los archivos; si lo desactivas, se ordena todo junto.",
+        a.carpetas_primero,
+        |v| {
+            let mut a = config::cargar_ajustes();
+            a.carpetas_primero = v;
+            config::guardar_ajustes(&a);
+            panel::aplicar_orden_defecto();
+        },
+    ));
+
     m.cuerpo.append(&fila_explorador());
 
     let b = ui::boton_texto("Restablecer", "secundario");
     let bfs = botones_forma.clone();
     b.connect_clicked(move |_| {
-        // «Restablecer» es solo de apariencia: no toca el explorador por defecto.
-        config::guardar_ajustes(&config::Ajustes { explorador_defecto: config::cargar_ajustes().explorador_defecto, ..Default::default() });
+        // «Restablecer» es solo de apariencia: no toca el explorador por defecto ni el orden.
+        let act = config::cargar_ajustes();
+        config::guardar_ajustes(&config::Ajustes {
+            explorador_defecto: act.explorador_defecto,
+            orden: act.orden,
+            orden_inverso: act.orden_inverso,
+            carpetas_primero: act.carpetas_primero,
+            ..Default::default()
+        });
         for (f, btn) in bfs.borrow().iter() {
             if *f == config::FormaCarpeta::Tema {
                 btn.add_css_class("elegida");

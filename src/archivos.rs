@@ -147,12 +147,44 @@ pub fn texto_error(e: &std::io::Error) -> String {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Orden {
+    #[default]
     Nombre,
     Tam,
     Fecha,
     Tipo,
+}
+
+impl Orden {
+    pub const TODOS: [Orden; 4] = [Orden::Nombre, Orden::Fecha, Orden::Tam, Orden::Tipo];
+
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Orden::Nombre => "Nombre",
+            Orden::Tam => "Tamaño",
+            Orden::Fecha => "Modificado",
+            Orden::Tipo => "Tipo",
+        }
+    }
+
+    /// Dirección «natural» al elegir el campo: lo más reciente y lo más grande, primero.
+    pub fn descendente_natural(self) -> bool {
+        matches!(self, Orden::Fecha | Orden::Tam)
+    }
+
+    /// Texto de la dirección (`desc` = orden inverso) según el campo.
+    pub fn texto_direccion(self, desc: bool) -> &'static str {
+        match (self, desc) {
+            (Orden::Nombre | Orden::Tipo, false) => "A → Z",
+            (Orden::Nombre | Orden::Tipo, true) => "Z → A",
+            (Orden::Fecha, true) => "Más reciente primero",
+            (Orden::Fecha, false) => "Más antiguo primero",
+            (Orden::Tam, true) => "Más grande primero",
+            (Orden::Tam, false) => "Más pequeño primero",
+        }
+    }
 }
 
 /// Comparación natural ("foto2" < "foto10"), sin distinguir mayúsculas.
@@ -219,12 +251,13 @@ fn comparar_tipo(a: &Entrada, b: &Entrada) -> Ordering {
     }
 }
 
-pub fn ordenar(v: &mut [Entrada], orden: Orden, inverso: bool) {
+pub fn ordenar(v: &mut [Entrada], orden: Orden, inverso: bool, carpetas_primero: bool) {
     v.sort_by(|a, b| {
-        // Las carpetas siempre primero.
-        let d = b.dir.cmp(&a.dir);
-        if d != Ordering::Equal {
-            return d;
+        if carpetas_primero {
+            let d = b.dir.cmp(&a.dir);
+            if d != Ordering::Equal {
+                return d;
+            }
         }
         let o = match orden {
             Orden::Nombre => natural(&a.nombre, &b.nombre),
@@ -583,9 +616,38 @@ mod pruebas {
             remota: false,
         };
         let mut v = vec![mk("b.txt", false), mk("a.RS", false), mk("c", false), mk("z", true)];
-        ordenar(&mut v, Orden::Tipo, false);
+        ordenar(&mut v, Orden::Tipo, false, true);
         let nombres: Vec<&str> = v.iter().map(|e| e.nombre.as_str()).collect();
         assert_eq!(nombres, ["z", "c", "a.RS", "b.txt"]);
+    }
+
+    #[test]
+    fn carpetas_primero_o_mezcladas_ordenadas_con_todo() {
+        let mk = |n: &str, dir: bool, mtime: i64| Entrada {
+            nombre: n.into(),
+            ruta: format!("/tmp/{n}"),
+            dir,
+            enlace: false,
+            tam: 0,
+            mtime,
+            modo: 0o644,
+            remota: false,
+        };
+        let base = vec![mk("b", false, 10), mk("c", true, 5), mk("a", false, 30), mk("d", true, 20)];
+        let nombres = |v: &[Entrada]| v.iter().map(|e| e.nombre.clone()).collect::<Vec<_>>().join("");
+
+        // Carpetas primero, y dentro de cada grupo lo más reciente delante.
+        let mut v = base.clone();
+        ordenar(&mut v, Orden::Fecha, true, true);
+        assert_eq!(nombres(&v), "dcab");
+        // Mezcladas: solo cuenta la fecha.
+        let mut v = base.clone();
+        ordenar(&mut v, Orden::Fecha, true, false);
+        assert_eq!(nombres(&v), "adbc");
+        // Alfabético inverso, sin separar carpetas.
+        let mut v = base.clone();
+        ordenar(&mut v, Orden::Nombre, true, false);
+        assert_eq!(nombres(&v), "dcba");
     }
 
     #[test]

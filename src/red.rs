@@ -67,7 +67,7 @@ pub fn al_cambiar(f: impl Fn() + 'static) {
     AL_CAMBIAR.with_borrow_mut(|v| v.push(Box::new(f)));
 }
 
-fn avisar() {
+pub fn avisar() {
     AL_CAMBIAR.with_borrow(|v| v.iter().for_each(|f| f()));
 }
 

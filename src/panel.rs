@@ -154,6 +154,18 @@ pub fn aplicar_orden_defecto() {
     }
 }
 
+/// Lleva a la carpeta de inicio los paneles abiertos dentro de `puntos` (unidad expulsada).
+pub fn salir_de(puntos: &[std::path::PathBuf]) {
+    let vivos: Vec<Rc<Panel>> = PANELES.with_borrow(|v| v.iter().filter_map(|w| w.upgrade()).collect());
+    for p in vivos {
+        if let Ubic::Local(r) = p.ubic()
+            && crate::expulsar::dentro(&r, puntos)
+        {
+            p.ir_local(archivos::casa());
+        }
+    }
+}
+
 /// Vuelve a pintar las etiquetas y formas de carpeta de todos los elementos visibles.
 pub fn repintar_todos() {
     repintar_etiquetas();

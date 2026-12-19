@@ -8,6 +8,7 @@ mod carpetas;
 mod config;
 mod escaner;
 mod espacio;
+mod expulsar;
 mod uso;
 mod etiquetas;
 mod formatear;
@@ -549,6 +550,10 @@ impl Ventana {
                 }
             } else if let Some(ruta) = p.strip_prefix("captura:") {
                 v.capturar(ruta);
+            } else if let Some(r) = p.strip_prefix("expulsar:") {
+                if !expulsar::expulsar(Path::new(r), Path::new(r).file_name().and_then(|n| n.to_str()).unwrap_or(r)) {
+                    eprintln!("expulsar: no es una unidad extraíble: {r}");
+                }
             } else if p == "siguiente" {
                 v.vr.mover(v.panel(), 1, false);
             } else {
@@ -850,10 +855,16 @@ impl Ventana {
                 continue;
             }
             let Some(p) = raiz.path() else { continue };
-            if p == Path::new("/") {
+            // Las que se están expulsando llevan su propia fila, abajo.
+            if p == Path::new("/") || expulsar::en_curso(&p) {
                 continue;
             }
             l.append(&self.lugar_uso("\u{f287}", "#a6e3a1", &m.name(), &p, Some(m.clone())));
+        }
+
+        // Siguen aquí hasta que se pueden retirar, aunque el sistema ya las dé por desmontadas.
+        for e in expulsar::activas() {
+            l.append(&e.fila());
         }
 
         seccion("RED");
@@ -1188,10 +1199,14 @@ impl Ventana {
         if let Some(m) = montaje
             && (m.can_unmount() || m.can_eject())
         {
-            let e = ui::boton("\u{f052}", "Desconectar");
+            let punto = ruta.to_path_buf();
+            let e = ui::boton("\u{f052}", if m.can_eject() { "Expulsar" } else { "Desconectar" });
             e.add_css_class("mini");
             e.set_valign(gtk::Align::Center);
             e.connect_clicked(move |_| {
+                if m.root().uri_scheme().as_deref() == Some("file") && expulsar::expulsar(&punto, &m.name()) {
+                    return;
+                }
                 if m.can_eject() {
                     let n = m.name();
                     m.eject_with_operation(gio::MountUnmountFlags::NONE, gio::MountOperation::NONE, gio::Cancellable::NONE, move |r| match r {
@@ -1553,11 +1568,11 @@ impl Ventana {
         let Some(dest) = p.carpeta() else { return };
         let destino_sitio = p.sitio();
         if let Some((sitio, rutas, cortar)) = PORTAPAPELES.with_borrow(|c| c.clone()) {
-            if cortar {
+            let p2 = p.clone();
+            let empezado = trabajos::lanzar(if cortar { Tipo::Mover } else { Tipo::Copiar }, sitio, rutas, destino_sitio, dest, move || p2.recargar());
+            if cortar && empezado {
                 PORTAPAPELES.with_borrow_mut(|c| *c = None);
             }
-            let p2 = p.clone();
-            trabajos::lanzar(if cortar { Tipo::Mover } else { Tipo::Copiar }, sitio, rutas, destino_sitio, dest, move || p2.recargar());
             return;
         }
         // Del portapapeles del sistema (archivos copiados en otra aplicación).

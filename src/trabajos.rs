@@ -16,6 +16,28 @@ use crate::ui;
 
 thread_local! {
     static CAJA: RefCell<Option<gtk::Box>> = const { RefCell::new(None) };
+    /// Rutas de este equipo que usa cada copia en marcha (de dónde lee y dónde escribe).
+    static EN_USO: RefCell<Vec<(u64, Vec<PathBuf>)>> = const { RefCell::new(Vec::new()) };
+    static SIGUIENTE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Alguna copia en marcha lee o escribe en estas unidades.
+pub fn usan(puntos: &[PathBuf]) -> bool {
+    EN_USO.with_borrow(|v| v.iter().any(|(_, rs)| rs.iter().any(|r| crate::expulsar::dentro(r, puntos))))
+}
+
+/// Las rutas locales de un trabajo, siguiendo enlaces (un acceso directo a un USB es el USB).
+fn locales(de: &Sitio, rutas: &[String], a: &Sitio, destino: &str) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = Vec::new();
+    if matches!(de, Sitio::Local) {
+        v.extend(rutas.iter().map(PathBuf::from));
+    }
+    if matches!(a, Sitio::Local) {
+        v.push(PathBuf::from(destino));
+    }
+    let reales: Vec<PathBuf> = v.iter().filter_map(|p| p.canonicalize().ok()).collect();
+    v.extend(reales);
+    v
 }
 
 pub fn registrar(caja: &gtk::Box) {
@@ -51,14 +73,15 @@ enum Msg {
     Fin(Result<Vec<(String, String)>, String>),
 }
 
-/// Copia o mueve `rutas` (en `de`) a la carpeta `destino` (en `a`).
-pub fn lanzar(tipo: Tipo, de: Sitio, rutas: Vec<String>, a: Sitio, destino: String, al_terminar: impl Fn() + 'static) {
+/// Copia o mueve `rutas` (en `de`) a la carpeta `destino` (en `a`). Devuelve `false` si no se
+/// ha empezado porque una de las unidades se está expulsando.
+pub fn lanzar(tipo: Tipo, de: Sitio, rutas: Vec<String>, a: Sitio, destino: String, al_terminar: impl Fn() + 'static) -> bool {
     if rutas.is_empty() {
-        return;
+        return true;
     }
     if matches!((&de, &a), (Sitio::Remoto(x), Sitio::Remoto(y)) if !Arc::ptr_eq(x, y)) {
         ui::aviso_error("Entre dos servidores distintos todavía no: pásalo primero a una carpeta local");
-        return;
+        return true;
     }
     if de.misma(&a)
         && rutas.iter().any(|r| {
@@ -66,8 +89,15 @@ pub fn lanzar(tipo: Tipo, de: Sitio, rutas: Vec<String>, a: Sitio, destino: Stri
             tipo == Tipo::Mover && p == destino
         })
     {
-        return; // mover a la misma carpeta: nada que hacer
+        return true; // mover a la misma carpeta: nada que hacer
     }
+    let en_uso = locales(&de, &rutas, &a, &destino);
+    if en_uso.iter().any(|r| crate::expulsar::en_curso(r)) {
+        ui::aviso_error("Esa unidad se está expulsando");
+        return false;
+    }
+    let id = SIGUIENTE.replace(SIGUIENTE.get() + 1);
+    EN_USO.with_borrow_mut(|v| v.push((id, en_uso)));
     let cancelar = Arc::new(AtomicBool::new(false));
     let hecho = Arc::new(AtomicU64::new(0));
     let (tx, rx) = async_channel::unbounded::<Msg>();
@@ -140,7 +170,9 @@ pub fn lanzar(tipo: Tipo, de: Sitio, rutas: Vec<String>, a: Sitio, destino: Stri
                 }
             }
         }
+        EN_USO.with_borrow_mut(|v| v.retain(|(i, _)| *i != id));
     });
+    true
 }
 
 fn duracion(s: u64) -> String {

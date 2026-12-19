@@ -15,6 +15,11 @@ thread_local! {
     static MODALES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
+/// La ventana donde saldrían los avisos y diálogos sigue abierta.
+pub fn hay_ventana() -> bool {
+    CAPA.with_borrow(|c| c.as_ref().and_then(|o| o.root()).is_some_and(|r| r.is_mapped()))
+}
+
 /// ¿Hay algún diálogo de cristal abierto?
 pub fn hay_modal() -> bool {
     MODALES.with(|m| m.get() > 0)
@@ -96,7 +101,7 @@ pub fn animar_entrada(w: &impl IsA<gtk::Widget>, clase: &str) {
 
 // ── Avisos ──────────────────────────────────────────────────────────
 
-fn aviso_con(t: &str, error: bool) {
+fn aviso_con(t: &str, error: bool, dura: u64) {
     let Some(caja) = AVISOS.with_borrow(|a| a.clone()) else {
         eprintln!("teseo: {t}");
         return;
@@ -124,7 +129,6 @@ fn aviso_con(t: &str, error: bool) {
     rev.set_child(Some(&tarjeta));
     caja.append(&rev);
     rev.set_reveal_child(true);
-    let dura = if error { 5200 } else { 2600 };
     glib::timeout_add_local_once(Duration::from_millis(dura), move || {
         rev.set_reveal_child(false);
         let caja = caja.clone();
@@ -138,11 +142,16 @@ fn aviso_con(t: &str, error: bool) {
 }
 
 pub fn aviso(t: &str) {
-    aviso_con(t, false);
+    aviso_con(t, false, 2600);
 }
 
 pub fn aviso_error(t: &str) {
-    aviso_con(t, true);
+    aviso_con(t, true, 5200);
+}
+
+/// Un aviso que conviene que dé tiempo a ver aunque no se esté mirando.
+pub fn aviso_largo(t: &str) {
+    aviso_con(t, false, 8000);
 }
 
 // ── Diálogos de cristal dentro de la ventana ─────────────────────────

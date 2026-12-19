@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 
-const UDISKS: &str = "org.freedesktop.UDisks2";
+pub const UDISKS: &str = "org.freedesktop.UDisks2";
 const RAIZ: &str = "/org/freedesktop/UDisks2";
 
 /// Un dispositivo de bloques según UDisks2.
@@ -54,6 +54,13 @@ pub struct Disco {
     /// Conectado por SDIO: tarjeta SD o eMMC soldado (se distingue mirando sysfs).
     pub sdio: bool,
     pub con_medio: bool,
+    /// UDisks2 puede apagarlo (los USB) o expulsar su medio.
+    pub apagable: bool,
+    pub expulsable: bool,
+    /// Lector de tarjetas o de discos ópticos: se expulsa el medio, no el aparato.
+    pub lector: bool,
+    /// Aparato físico al que pertenece, si puede llevar más de un disco.
+    pub aparato: String,
 }
 
 /// Una unidad que se puede formatear: el disco, su bloque entero y sus particiones.
@@ -70,7 +77,7 @@ impl Unidad {
         format!("{m} · {} · {}", crate::archivos::tam_humano(self.bloque.tamano), self.bloque.dispositivo)
     }
 
-    fn bloques(&self) -> impl Iterator<Item = &Bloque> {
+    pub fn bloques(&self) -> impl Iterator<Item = &Bloque> {
         std::iter::once(&self.bloque).chain(self.particiones.iter())
     }
 
@@ -91,6 +98,16 @@ impl Unidad {
     /// Algo de la unidad está montado.
     pub fn montada(&self) -> bool {
         self.bloques().any(|b| !b.montajes.is_empty())
+    }
+
+    /// Todos los puntos donde está montado algo de la unidad.
+    pub fn montajes(&self) -> impl Iterator<Item = &str> {
+        self.bloques().flat_map(|b| b.montajes.iter().map(String::as_str))
+    }
+
+    /// Tiene montado algo del sistema en marcha.
+    pub fn del_sistema(&self) -> bool {
+        self.montajes().any(|m| RUTAS_SISTEMA.contains(&m.trim_end_matches('/').max("/")))
     }
 
     /// El dispositivo es esta unidad o una de sus particiones.
@@ -129,7 +146,7 @@ pub fn motivo_no_apta(u: &Unidad, swaps: &[String]) -> Option<&'static str> {
     if u.bloques().any(|b| b.sistema) {
         return Some("El sistema la marca como disco del sistema.");
     }
-    if u.bloques().any(|b| b.montajes.iter().any(|m| RUTAS_SISTEMA.contains(&m.trim_end_matches('/').max("/")))) {
+    if u.del_sistema() {
         return Some("Tiene montada una parte del sistema.");
     }
     if u.bloques().any(|b| swaps.iter().any(|s| *s == b.dispositivo || (!b.nodo.is_empty() && *s == b.nodo))) {
@@ -192,6 +209,12 @@ pub fn leer_objetos(objetos: &glib::Variant) -> (Vec<Disco>, Vec<Bloque>) {
                 extraible: logico(d, "Removable") || logico(d, "MediaRemovable") || bus == "usb",
                 sdio: bus == "sdio",
                 con_medio: logico(d, "MediaAvailable"),
+                apagable: logico(d, "CanPowerOff"),
+                expulsable: logico(d, "Ejectable"),
+                lector: propiedad(d, "MediaCompatibility")
+                    .and_then(|v| v.get::<Vec<String>>())
+                    .is_some_and(|v| v.iter().any(|m| m.starts_with("flash") || m.starts_with("optical"))),
+                aparato: texto(d, "SiblingId"),
             });
         }
         if let Some(b) = mapa.get("org.freedesktop.UDisks2.Block") {
@@ -247,7 +270,7 @@ pub fn unidades(discos: &[Disco], bloques: &[Bloque]) -> Vec<Unidad> {
     out
 }
 
-fn bus() -> Result<gio::DBusConnection, String> {
+pub fn bus() -> Result<gio::DBusConnection, String> {
     gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE).map_err(|e| format!("No se puede hablar con el sistema: {}", e.message()))
 }
 
@@ -389,7 +412,7 @@ pub fn tipo_tabla(tamano: u64) -> &'static str {
 
 // ── Formatear ───────────────────────────────────────────────────────
 
-fn opciones(pares: &[(&str, glib::Variant)]) -> glib::Variant {
+pub fn opciones(pares: &[(&str, glib::Variant)]) -> glib::Variant {
     let m: HashMap<String, glib::Variant> = pares.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
     m.to_variant()
 }
